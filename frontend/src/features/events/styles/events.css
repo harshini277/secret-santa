@@ -1,0 +1,61 @@
+.santa-surface {
+  background: radial-gradient(circle at top right, rgba(212, 168, 83, 0.14), transparent 45%),
+    radial-gradient(circle at bottom left, rgba(158, 42, 43, 0.12), transparent 40%),
+    linear-gradient(160deg, #0b241b 0%, #103226 52%, #0d281f 100%);
+  color: #faf6ee;
+}
+
+.santa-card {
+  background: linear-gradient(180deg, rgba(22, 59, 44, 0.92) 0%, rgba(15, 46, 34, 0.96) 100%);
+  border: 1px solid rgba(212, 168, 83, 0.24);
+  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.65);
+  transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.santa-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(212, 168, 83, 0.5);
+  box-shadow: 0 22px 46px -20px rgba(0, 0, 0, 0.78);
+}
+
+.santa-cream-panel {
+  background: #faf6ee;
+  color: #102a20;
+  border: 1px solid rgba(212, 168, 83, 0.45);
+}
+
+@keyframes santaFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.santa-animate-in {
+  animation: santaFadeSlideUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.santa-gold-btn {
+  background: linear-gradient(135deg, #d4a853 0%, #c08f35 100%);
+  color: #0d261d;
+  transition: filter 180ms ease, transform 160ms ease;
+}
+
+.santa-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.santa-crimson-btn {
+  background: linear-gradient(135deg, #9e2a2b 0%, #7d1f20 100%);
+  color: #faf6ee;
+  transition: filter 180ms ease, transform 160ms ease;
+}
+
+.santa-crimson-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
