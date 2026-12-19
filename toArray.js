@@ -1,7 +1,7 @@
-import iterableToArray from "./iterableToArray.js";
-import unsupportedIterableToArray from "./unsupportedIterableToArray.js";
-import nonIterableRest from "./nonIterableRest.js";
+var iterableToArray = require("./iterableToArray.js");
+var unsupportedIterableToArray = require("./unsupportedIterableToArray.js");
+var nonIterableRest = require("./nonIterableRest.js");
 function _toArray(r) {
   return iterableToArray(r) || unsupportedIterableToArray(r) || nonIterableRest();
 }
-export { _toArray as default };
+module.exports = _toArray, module.exports.__esModule = true, module.exports["default"] = module.exports;

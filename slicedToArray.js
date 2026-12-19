@@ -1,7 +1,7 @@
-import iterableToArrayLimit from "./iterableToArrayLimit.js";
-import unsupportedIterableToArray from "./unsupportedIterableToArray.js";
-import nonIterableRest from "./nonIterableRest.js";
+var iterableToArrayLimit = require("./iterableToArrayLimit.js");
+var unsupportedIterableToArray = require("./unsupportedIterableToArray.js");
+var nonIterableRest = require("./nonIterableRest.js");
 function _slicedToArray(r, e) {
   return iterableToArrayLimit(r, e) || unsupportedIterableToArray(r, e) || nonIterableRest();
 }
-export { _slicedToArray as default };
+module.exports = _slicedToArray, module.exports.__esModule = true, module.exports["default"] = module.exports;

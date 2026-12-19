@@ -1,9 +1,9 @@
-import arrayLikeToArray from "./arrayLikeToArray.js";
-import iterableToArray from "./iterableToArray.js";
-import unsupportedIterableToArray from "./unsupportedIterableToArray.js";
-import nonIterableSpread from "./nonIterableSpread.js";
+var arrayLikeToArray = require("./arrayLikeToArray.js");
+var iterableToArray = require("./iterableToArray.js");
+var unsupportedIterableToArray = require("./unsupportedIterableToArray.js");
+var nonIterableSpread = require("./nonIterableSpread.js");
 function _toConsumableArray(r) {
   var a = iterableToArray(r);
   return a === r ? arrayLikeToArray(r) : a || unsupportedIterableToArray(r) || nonIterableSpread();
 }
-export { _toConsumableArray as default };
+module.exports = _toConsumableArray, module.exports.__esModule = true, module.exports["default"] = module.exports;
