@@ -6,4 +6,4 @@ function _iterableToArray(r) {
     return o;
   }
 }
-export { _iterableToArray as default };
+module.exports = _iterableToArray, module.exports.__esModule = true, module.exports["default"] = module.exports;
