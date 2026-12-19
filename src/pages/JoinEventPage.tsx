@@ -42,7 +42,7 @@ export function JoinEventPage() {
       </Link>
 
       <div className="festive-card mt-5 overflow-hidden rounded-3xl">
-        <div className="h-1.5 bg-gradient-to-r from-[#245B45] via-[#D6B36A] to-[#B91C2C]" />
+        <div className="airmail-trim h-2 w-full opacity-90" />
         <div className="p-7 sm:p-9">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#245B45]/12 text-[#245B45]">
             <Ticket className="h-7 w-7" />

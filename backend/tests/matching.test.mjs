@@ -119,3 +119,69 @@ test('dropout requests full rematch confirmation when partial repair is impossib
   assert.equal(plan.strategy, 'impossible');
   assert.equal(plan.canProceed, false);
 });
+
+test('respects ONE_WAY directed exclusions while permitting the reverse direction', () => {
+  const ids = ['a', 'b', 'c'];
+  // Forbid a -> b, b -> c, c -> a => only valid cycle is a -> c -> b -> a (reverse edges!)
+  const pairs = [
+    { userA: 'a', userB: 'b', direction: 'ONE_WAY' },
+    { userA: 'b', userB: 'c', direction: 'ONE_WAY' },
+    { userA: 'c', userB: 'a', direction: 'ONE_WAY' },
+  ];
+  const res = generateMatching(ids, pairs);
+  assert.equal(res.ok, true);
+  const byGiver = Object.fromEntries(res.assignments.map((a) => [a.giverId, a.recipientId]));
+  assert.equal(byGiver.a, 'c');
+  assert.equal(byGiver.c, 'b');
+  assert.equal(byGiver.b, 'a');
+  assert.equal(res.proof.directedRestrictionCount, 3);
+  assert.match(res.proof.proofHash, /^[0-9a-f]{16}$/);
+});
+
+test('single Hamiltonian cycle mode guarantees exactly one loop with zero mini-swaps', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const pairs = [{ userA: 'a', userB: 'b', direction: 'MUTUAL' }];
+  for (let i = 0; i < 20; i += 1) {
+    const res = generateMatching(ids, pairs, { requireSingleCycle: true });
+    assert.equal(res.ok, true);
+    assert.equal(res.proof.cycleCount, 1);
+    assert.equal(res.proof.singleCycleSatisfied, true);
+    assert.deepEqual(res.proof.cycleLengths, [8]);
+    const check = validateMatching(ids, res.assignments, pairs, { requireSingleCycle: true });
+    assert.equal(check.valid, true, check.errors.join('; '));
+  }
+});
+
+test('2-opt affinity optimization improves shared tag score while keeping invariants', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const tagsById = {
+    a: ['coffee', 'books'],
+    b: ['coffee', 'books'],
+    c: ['plants', 'art'],
+    d: ['plants', 'art'],
+    e: ['games', 'tech'],
+    f: ['games', 'tech'],
+  };
+  const res = generateMatching(ids, [], { tagsById, requireSingleCycle: false });
+  assert.equal(res.ok, true);
+  assert.ok(res.proof.affinityScore >= 4, `Expected high affinity score, got ${res.proof.affinityScore}`);
+  const check = validateMatching(ids, res.assignments, []);
+  assert.equal(check.valid, true);
+});
+
+test('impossible matching returns minimal conflict diagnostic suggestions', () => {
+  // With 4 people, banning a from b, c, and d leaves a stranded.
+  // Removing ANY single restriction unlocks a valid matching (e.g., a<->b, c<->d).
+  const ids = ['a', 'b', 'c', 'd'];
+  const pairs = [
+    { userA: 'a', userB: 'b', direction: 'MUTUAL' },
+    { userA: 'a', userB: 'c', direction: 'MUTUAL' },
+    { userA: 'a', userB: 'd', direction: 'MUTUAL' },
+  ];
+  const res = generateMatching(ids, pairs, {
+    nameById: { a: 'Alice', b: 'Bob', c: 'Carol', d: 'Dave' },
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.diagnostics.relaxingSuggestions.length >= 1);
+  assert.match(res.error, /Suggestion:/);
+});

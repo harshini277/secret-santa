@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Save,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import { api } from '../services/api';
@@ -17,10 +18,29 @@ import { PriorityBadge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import type { Wishlist, WishlistItem, WishlistPriority } from '../types';
 
+const SUGGESTED_TAGS = [
+  'coffee',
+  'tea',
+  'books',
+  'cozy',
+  'games',
+  'plants',
+  'baking',
+  'chocolate',
+  'art',
+  'music',
+  'tech',
+  'outdoors',
+  'handmade',
+  'stationery',
+  'minimal',
+];
+
 export function WishlistPage() {
   const toast = useToast();
   const [wishlist, setWishlist] = useState<Wishlist | null>(null);
   const [preferences, setPreferences] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [error, setError] = useState('');
@@ -45,6 +65,7 @@ export function WishlistPage() {
         if (active) {
           setWishlist(res.wishlist);
           setPreferences(res.wishlist.preferences || '');
+          setTags(res.wishlist.tags || []);
         }
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load wishlist.');
@@ -78,13 +99,25 @@ export function WishlistPage() {
     setModalOpen(true);
   };
 
+  const toggleTag = (tag: string) => {
+    setTags((prev) => {
+      if (prev.includes(tag)) return prev.filter((t) => t !== tag);
+      if (prev.length >= 10) {
+        toast.info('You can pick up to 10 vibe tags.');
+        return prev;
+      }
+      return [...prev, tag];
+    });
+  };
+
   const handleSavePreferences = async (e: FormEvent) => {
     e.preventDefault();
     setSavingPrefs(true);
     try {
-      const res = await api.updateMyPreferences(preferences);
+      const res = await api.updateMyPreferences(preferences, tags);
       setWishlist(res.wishlist);
-      toast.success('Gift preferences saved!');
+      setTags(res.wishlist.tags || []);
+      toast.success('Gift preferences & vibe tags saved!');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save preferences.');
     } finally {
@@ -183,8 +216,40 @@ export function WishlistPage() {
           value={preferences}
           onChange={(e) => setPreferences(e.target.value)}
           placeholder="e.g., Size M sweaters, love dark roast coffee & cozy socks, allergic to peanuts, prefer evergreen or burgundy tones."
-          className="mt-4 w-full rounded-2xl border border-[#E8E1D7] bg-[#F8F6F3]/60 px-4 py-3 text-sm focus:border-[#B91C2C] focus:bg-white focus:outline-none"
+          className="mt-4 w-full rounded-2xl border border-[#E8E1D7] bg-[#F8F6F3]/60 px-4 py-3 text-sm focus:border-[#B1202F] focus:bg-white focus:outline-none"
         />
+
+        {/* Vibe / Interest Tags for 2-Opt Affinity Matching */}
+        <div className="mt-5 border-t border-dashed border-[#0F2E28]/15 pt-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2E28]">
+              <Tag className="h-3.5 w-3.5 text-[#B1202F]" />
+              Vibe Tags (powers smart compatibility matching)
+            </span>
+            <span className="font-mono text-[10px] font-bold text-[#50605B]">
+              {tags.length}/10 selected
+            </span>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {SUGGESTED_TAGS.map((tag) => {
+              const selected = tags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className={`rounded-full border px-3 py-1 font-mono text-[11px] font-bold transition ${
+                    selected
+                      ? 'border-[#0F2E28] bg-[#0F2E28] text-[#E2BE63] shadow-[1px_2px_0_#E2BE63]'
+                      : 'border-[#0F2E28]/18 bg-[#F5EFE2] text-[#50605B] hover:border-[#B1202F] hover:text-[#B1202F]'
+                  }`}
+                >
+                  #{tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <div className="mt-4 flex justify-end">
           <button
             type="submit"

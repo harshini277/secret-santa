@@ -1,146 +1,229 @@
 @import "tailwindcss";
 
 @theme {
-  --color-christmas: #B91C2C;
-  --color-christmas-hover: #9F1624;
-  --color-burgundy: #781D2D;
-  --color-burgundy-deep: #4E111C;
-  --color-snow: #FFFFFF;
-  --color-soft-snow: #F8F6F3;
-  --color-champagne: #D6B36A;
-  --color-champagne-light: #EFE2C1;
-  --color-evergreen: #245B45;
-  --color-evergreen-dark: #1A4332;
-  --color-ink: #1F1A1B;
-  --color-ink-muted: #5F5456;
-  --color-warm-border: #E8E1D7;
+  /* Nordic Postal / Paper-Craft Winter Palette */
+  --color-pine: #0F2E28;
+  --color-pine-mid: #1A483E;
+  --color-pine-soft: #265D50;
+  --color-cranberry: #B1202F;
+  --color-cranberry-deep: #821420;
+  --color-butter: #E2BE63;
+  --color-butter-light: #F5E6BC;
+  --color-frost: #E6F0F4;
+  --color-frost-deep: #C5D9E2;
+  --color-paper: #FAF6EC;
+  --color-paper-warm: #F5EFE2;
+  --color-kraft: #E4D5BA;
+  --color-kraft-dark: #C8B48E;
+  --color-ink: #172321;
+  --color-ink-muted: #50605B;
 
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Backwards-compatible aliases mapped to Nordic Postal palette */
+  --color-christmas: #B1202F;
+  --color-christmas-hover: #8F1824;
+  --color-burgundy: #0F2E28;
+  --color-burgundy-deep: #091D19;
+  --color-snow: #FAF6EC;
+  --color-soft-snow: #F5EFE2;
+  --color-champagne: #E2BE63;
+  --color-champagne-light: #F5E6BC;
+  --color-evergreen: #1A483E;
+  --color-evergreen-dark: #0F2E28;
+  --color-warm-border: #D9CAAF;
+
+  /* Expressive Typography */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-editorial: "Instrument Serif", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    background-color: var(--color-soft-snow);
+    background-color: var(--color-paper-warm);
     color: var(--color-ink);
+  }
+
+  body {
+    position: relative;
+    background-color: var(--color-paper-warm);
+    background-image:
+      radial-gradient(rgba(15, 46, 40, 0.035) 1px, transparent 0),
+      linear-gradient(180deg, rgba(230, 240, 244, 0.55) 0%, rgba(245, 239, 226, 0.25) 360px, transparent 700px);
+    background-size: 24px 24px, 100% 100%;
+  }
+
+  /* Subtle tactile cotton-paper grain overlay */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 60;
+    opacity: 0.032;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  .font-editorial {
+    font-family: var(--font-editorial);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
   }
 
   button, a, input, select, textarea {
-    outline-color: var(--color-christmas);
+    outline-color: var(--color-cranberry);
   }
 }
 
-/* Subtle GPU-friendly festive animations */
-@keyframes twinkle {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.08);
-  }
-}
-
-@keyframes floatSlow {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-7px);
-  }
-}
-
-@keyframes giftPop {
-  0% {
-    opacity: 0;
-    transform: scale(0.92) translateY(14px);
-  }
-  65% {
-    opacity: 1;
-    transform: scale(1.02) translateY(-2px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-@keyframes confettiBurst {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) scale(1) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(var(--rot));
-  }
-}
-
-@keyframes ribbonPulse {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(214, 179, 106, 0.42);
-  }
-  50% {
-    box-shadow: 0 0 0 12px rgba(214, 179, 106, 0);
-  }
-}
-
-.animate-twinkle {
-  animation: twinkle 3.2s ease-in-out infinite;
-}
-
-.animate-float-slow {
-  animation: floatSlow 5.5s ease-in-out infinite;
-}
-
-.animate-gift-pop {
-  animation: giftPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-ribbon-pulse {
-  animation: ribbonPulse 2.6s ease-in-out infinite;
-}
-
-.confetti-piece {
-  animation: confettiBurst 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-twinkle,
-  .animate-float-slow,
-  .animate-gift-pop,
-  .animate-ribbon-pulse,
-  .confetti-piece {
-    animation: none !important;
-  }
-}
-
-/* Reusable premium card shadow */
+/* Tactile Cotton Paper Card (offset stack shadow, crisp ink border) */
+.paper-card,
 .festive-card {
-  background: #FFFFFF;
-  border: 1px solid #EAE2D6;
+  background: #FAF6EC;
+  border: 1.5px solid #2A3F3A26;
   box-shadow:
-    0 1px 2px rgba(78, 17, 28, 0.04),
-    0 10px 30px -14px rgba(78, 17, 28, 0.09);
+    0 1px 0 #FFFFFF inset,
+    4px 5px 0 rgba(15, 46, 40, 0.075);
 }
 
+.paper-card-hover,
 .festive-card-hover {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 220ms ease;
 }
 
+.paper-card-hover:hover,
 .festive-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: rgba(214, 179, 106, 0.75);
+  transform: translate(-1px, -3px);
+  border-color: rgba(15, 46, 40, 0.32);
   box-shadow:
-    0 4px 10px rgba(78, 17, 28, 0.06),
-    0 18px 36px -16px rgba(78, 17, 28, 0.14);
+    0 1px 0 #FFFFFF inset,
+    7px 9px 0 rgba(15, 46, 40, 0.11);
+}
+
+/* Classic Nordic Airmail envelope stripe border */
+.airmail-trim {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #B1202F 0px,
+    #B1202F 10px,
+    #FAF6EC 10px,
+    #FAF6EC 18px,
+    #1A483E 18px,
+    #1A483E 28px,
+    #FAF6EC 28px,
+    #FAF6EC 36px
+  );
+}
+
+/* Perforated Postage Stamp Edge */
+.stamp-frame {
+  position: relative;
+  background: #FAF6EC;
+  border: 2px dashed rgba(15, 46, 40, 0.25);
+  box-shadow: 4px 5px 0 rgba(15, 46, 40, 0.09);
+}
+
+/* Circular Postal Ink Stamp */
+.postmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed currentColor;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* Embossed Cranberry Wax Seal */
+.wax-seal {
+  position: relative;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 32% 28%, #D93A4A 0%, #B1202F 48%, #7C121D 100%);
+  box-shadow:
+    inset 0 2px 6px rgba(255, 224, 214, 0.36),
+    inset 0 -5px 10px rgba(70, 6, 12, 0.55),
+    0 8px 18px rgba(42, 7, 11, 0.42),
+    0 2px 0 rgba(124, 18, 29, 0.9);
+  border: 2px solid rgba(255, 214, 186, 0.28);
+}
+
+.wax-seal::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 224, 198, 0.42);
+  pointer-events: none;
+}
+
+/* Warm Kraft Paper surface */
+.kraft-panel {
+  background:
+    linear-gradient(155deg, #EADCC3 0%, #DECBA9 100%);
+  border: 1.5px solid #B9A179;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 238, 0.55),
+    5px 6px 0 rgba(15, 46, 40, 0.14);
+}
+
+/* Subtle GPU-friendly festive animations */
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.52;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1deg);
+  }
+}
+
+@keyframes ribbonPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(226, 190, 99, 0.48);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(226, 190, 99, 0);
+  }
+}
+
+.animate-twinkle {
+  animation: twinkle 3.1s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.8s ease-in-out infinite;
+}
+
+.animate-ribbon-pulse {
+  animation: ribbonPulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-twinkle,
+  .animate-float-slow,
+  .animate-ribbon-pulse {
+    animation: none !important;
+  }
 }

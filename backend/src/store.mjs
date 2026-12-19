@@ -6,15 +6,27 @@
  * DynamoDB Single-Table Key Design:
  * - User Profile:       PK = USER#<userId>       SK = PROFILE
  * - Wishlist:           PK = USER#<userId>       SK = WISHLIST
- * - Event Metadata:     PK = EVENT#<eventId>     SK = META       GSI1PK = CODE#<joinCode>  GSI1SK = EVENT#<eventId>
- * - Event Participant:  PK = EVENT#<eventId>     SK = PART#<userId>  GSI2PK = USER#<userId>  GSI2SK = EVENT#<eventId>
- * - Match Assignment:   PK = EVENT#<eventId>     SK = ASSIGN#<giverId>  (includes giver-only giftStatus & revealedAt)
+ * - Event Metadata:     PK = EVENT#<eventId>     SK = META             GSI1PK = CODE#<joinCode>  GSI1SK = EVENT#<eventId>
+ * - Event Participant:  PK = EVENT#<eventId>     SK = PART#<userId>    GSI2PK = USER#<userId>      GSI2SK = EVENT#<eventId>
+ * - Match Assignment:   PK = EVENT#<eventId>     SK = ASSIGN#<giverId> (giver-only giftStatus & revealedAt)
+ * - Anonymous Elf Post: PK = EVENT#<eventId>     SK = NOTE#<giverId>#<createdAt>#<noteId>
  *
- * Passwords are NEVER stored in DynamoDB (Cognito handles passwords in AWS mode).
+ * Concurrency & Correctness guarantees:
+ * - Atomic event creation (META + creator PART row in one transaction).
+ * - Atomic join guarded by ConditionCheck on META (#status = 'OPEN').
+ * - Optimistic locking on replaceAssignmentsAndEvent (expectedMatchVersion / expectedStatus).
+ * - Atomic creator dropout updating PART#<creatorId> inside the same transaction.
+ * - BatchGetCommand retries UnprocessedKeys with capped exponential backoff.
+ * - Optimistic updatedAt condition check for putEventIfUnchanged.
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { HttpError } from './http.mjs';
+
+function makeConflictError(message) {
+  return new HttpError(409, message, 'CONFLICT');
+}
 
 /**
  * Creates a persistent JSON file store for Local Dev Mode & automated tests.
@@ -25,13 +37,14 @@ export function createLocalStore({ filePath = '.data/local-db.json' } = {}) {
 
   function emptyState() {
     return {
-      users: {},           // userId -> { userId, name, email, createdAt, updatedAt }
-      localAuth: {},       // email -> { userId, email, name, passwordHash, resetCodeHash?, resetExpiresAt? }
-      wishlists: {},       // userId -> { userId, preferences, items, updatedAt }
+      users: {},           // userId -> UserProfile
+      localAuth: {},       // email -> LocalAuthRecord
+      wishlists: {},       // userId -> Wishlist ({ preferences, tags[], items[] })
       events: {},          // eventId -> EventMeta
       eventsByCode: {},    // joinCode -> eventId
       participants: {},    // eventId -> { userId -> Participant }
       assignments: {},     // eventId -> { giverId -> Assignment }
+      elfNotes: {},        // eventId -> Note[]
       jwtSecret: null,
     };
   }
@@ -95,17 +108,22 @@ export function createLocalStore({ filePath = '.data/local-db.json' } = {}) {
 
     // --- Wishlists ---
     async getWishlist(userId) {
-      return clone(state.wishlists[userId]) || {
-        userId,
-        preferences: '',
-        items: [],
-        updatedAt: null,
-      };
+      const wl = clone(state.wishlists[userId]);
+      if (!wl) {
+        return {
+          userId,
+          preferences: '',
+          tags: [],
+          items: [],
+          updatedAt: null,
+        };
+      }
+      return { tags: [], items: [], preferences: '', ...wl };
     },
     async putWishlist(wishlist) {
-      state.wishlists[wishlist.userId] = clone(wishlist);
+      state.wishlists[wishlist.userId] = clone({ tags: [], items: [], preferences: '', ...wishlist });
       persist();
-      return clone(wishlist);
+      return clone(state.wishlists[wishlist.userId]);
     },
 
     // --- Events ---
@@ -116,13 +134,24 @@ export function createLocalStore({ filePath = '.data/local-db.json' } = {}) {
       const id = state.eventsByCode[joinCode.toUpperCase()];
       return id ? clone(state.events[id]) : null;
     },
-    async putEvent(event) {
+    async putEvent(event, { expectedUpdatedAt = null } = {}) {
       const existing = state.events[event.eventId];
+      if (expectedUpdatedAt && existing && existing.updatedAt !== expectedUpdatedAt) {
+        throw makeConflictError('Event was updated by another request. Please refresh and try again.');
+      }
       if (existing && existing.joinCode !== event.joinCode) {
         delete state.eventsByCode[existing.joinCode];
       }
       state.events[event.eventId] = clone(event);
       state.eventsByCode[event.joinCode.toUpperCase()] = event.eventId;
+      persist();
+      return clone(event);
+    },
+    async createEventWithParticipant(event, creatorParticipant) {
+      state.events[event.eventId] = clone(event);
+      state.eventsByCode[event.joinCode.toUpperCase()] = event.eventId;
+      if (!state.participants[event.eventId]) state.participants[event.eventId] = {};
+      state.participants[event.eventId][creatorParticipant.userId] = clone(creatorParticipant);
       persist();
       return clone(event);
     },
@@ -141,6 +170,16 @@ export function createLocalStore({ filePath = '.data/local-db.json' } = {}) {
       return clone(p);
     },
     async putParticipant(eventId, participant) {
+      if (!state.participants[eventId]) state.participants[eventId] = {};
+      state.participants[eventId][participant.userId] = clone(participant);
+      persist();
+      return clone(participant);
+    },
+    async joinParticipantIfOpen(eventId, participant) {
+      const ev = state.events[eventId];
+      if (!ev || ev.status !== 'OPEN') {
+        throw makeConflictError('Matching has already started or this event is closed.');
+      }
       if (!state.participants[eventId]) state.participants[eventId] = {};
       state.participants[eventId][participant.userId] = clone(participant);
       persist();
@@ -170,8 +209,7 @@ export function createLocalStore({ filePath = '.data/local-db.json' } = {}) {
       return clone(state.assignments[eventId]?.[giverId]);
     },
     async listAssignmentsInternal(eventId) {
-      // INTERNAL BACKEND USE ONLY (matching validation, dropout planning, aggregate progress counts).
-      // Route handlers must NEVER serialize this list to HTTP responses.
+      // INTERNAL BACKEND USE ONLY (matching validation, dropout planning, aggregate progress, big-reveal ceremony).
       const map = state.assignments[eventId] || {};
       return Object.values(map).map(clone);
     },
@@ -181,17 +219,68 @@ export function createLocalStore({ filePath = '.data/local-db.json' } = {}) {
       persist();
       return clone(assignment);
     },
-    async replaceAssignmentsAndEvent(event, newAssignments, removedParticipantId = null) {
+    async replaceAssignmentsAndEvent(
+      event,
+      newAssignments,
+      removedParticipantId = null,
+      {
+        expectedMatchVersion = null,
+        expectedStatus = null,
+        demoteCreatorParticipant = null,
+      } = {},
+    ) {
+      const current = state.events[event.eventId];
+      if (!current) {
+        throw makeConflictError('Event no longer exists.');
+      }
+      if (expectedStatus !== null && current.status !== expectedStatus) {
+        throw makeConflictError(
+          'Event status changed concurrently. Please refresh and try again.',
+        );
+      }
+      if (expectedMatchVersion !== null && (current.matchVersion || 0) !== expectedMatchVersion) {
+        throw makeConflictError(
+          'Matches were updated concurrently by another request. Please refresh and try again.',
+        );
+      }
+
       state.events[event.eventId] = clone(event);
       state.eventsByCode[event.joinCode.toUpperCase()] = event.eventId;
+
       if (removedParticipantId && state.participants[event.eventId]) {
         delete state.participants[event.eventId][removedParticipantId];
       }
+      if (demoteCreatorParticipant) {
+        if (!state.participants[event.eventId]) state.participants[event.eventId] = {};
+        state.participants[event.eventId][demoteCreatorParticipant.userId] = clone(
+          demoteCreatorParticipant,
+        );
+      }
+
       const next = {};
       for (const a of newAssignments) {
         next[a.giverId] = clone(a);
       }
       state.assignments[event.eventId] = next;
+      persist();
+    },
+
+    // --- Anonymous Elf Post (Two-way Q&A; identity stripped at router layer) ---
+    async addElfNote(eventId, note) {
+      if (!state.elfNotes[eventId]) state.elfNotes[eventId] = [];
+      state.elfNotes[eventId].push(clone(note));
+      persist();
+      return clone(note);
+    },
+    async listElfNotesForThread(eventId, giverId) {
+      const list = state.elfNotes[eventId] || [];
+      return list
+        .filter((n) => n.threadGiverId === giverId)
+        .map(clone)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    },
+    async clearElfNotes(eventId) {
+      delete state.elfNotes[eventId];
       persist();
     },
   };
@@ -226,6 +315,17 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
     return rest;
   }
 
+  function isConditionalFailure(err) {
+    const name = err?.name || '';
+    if (name === 'ConditionalCheckFailedException') return true;
+    if (name === 'TransactionCanceledException') {
+      return (err?.CancellationReasons || []).some(
+        (r) => r?.Code === 'ConditionalCheckFailed',
+      );
+    }
+    return false;
+  }
+
   async function queryAll(params) {
     const items = [];
     let lastKey;
@@ -235,6 +335,39 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       lastKey = res.LastEvaluatedKey;
     } while (lastKey);
     return items;
+  }
+
+  /**
+   * BatchGet with UnprocessedKeys retry & capped exponential backoff.
+   */
+  async function batchGetAll(keys) {
+    const uniqueMap = new Map();
+    for (const k of keys) {
+      uniqueMap.set(`${k.PK}::${k.SK}`, k);
+    }
+    const allKeys = [...uniqueMap.values()];
+    const results = [];
+
+    for (let i = 0; i < allKeys.length; i += 100) {
+      let pending = allKeys.slice(i, i + 100);
+      let attempt = 0;
+      while (pending.length > 0 && attempt < 5) {
+        const res = await ddb.send(
+          new BatchGetCommand({
+            RequestItems: { [tableName]: { Keys: pending } },
+          }),
+        );
+        for (const item of res.Responses?.[tableName] || []) {
+          results.push(item);
+        }
+        pending = res.UnprocessedKeys?.[tableName]?.Keys || [];
+        if (pending.length > 0) {
+          attempt += 1;
+          await new Promise((r) => setTimeout(r, Math.min(400, 40 * 2 ** attempt)));
+        }
+      }
+    }
+    return results;
   }
 
   return {
@@ -264,23 +397,13 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       return user;
     },
     async getUsersByIds(userIds) {
-      const unique = [...new Set(userIds)];
+      const items = await batchGetAll(
+        userIds.map((id) => ({ PK: `USER#${id}`, SK: 'PROFILE' })),
+      );
       const map = new Map();
-      for (let i = 0; i < unique.length; i += 100) {
-        const chunk = unique.slice(i, i + 100);
-        const res = await ddb.send(
-          new BatchGetCommand({
-            RequestItems: {
-              [tableName]: {
-                Keys: chunk.map((id) => ({ PK: `USER#${id}`, SK: 'PROFILE' })),
-              },
-            },
-          }),
-        );
-        for (const item of res.Responses?.[tableName] || []) {
-          const clean = stripKeys(item);
-          if (clean) map.set(clean.userId, clean);
-        }
+      for (const item of items) {
+        const clean = stripKeys(item);
+        if (clean) map.set(clean.userId, clean);
       }
       return map;
     },
@@ -289,23 +412,27 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       const res = await ddb.send(
         new GetCommand({ TableName: tableName, Key: { PK: `USER#${userId}`, SK: 'WISHLIST' } }),
       );
-      return (
-        stripKeys(res.Item) || {
+      const clean = stripKeys(res.Item);
+      if (!clean) {
+        return {
           userId,
           preferences: '',
+          tags: [],
           items: [],
           updatedAt: null,
-        }
-      );
+        };
+      }
+      return { tags: [], items: [], preferences: '', ...clean };
     },
     async putWishlist(wishlist) {
+      const clean = { tags: [], items: [], preferences: '', ...wishlist };
       await ddb.send(
         new PutCommand({
           TableName: tableName,
-          Item: { PK: `USER#${wishlist.userId}`, SK: 'WISHLIST', entityType: 'WISHLIST', ...wishlist },
+          Item: { PK: `USER#${clean.userId}`, SK: 'WISHLIST', entityType: 'WISHLIST', ...clean },
         }),
       );
-      return wishlist;
+      return clean;
     },
 
     async getEvent(eventId) {
@@ -326,18 +453,64 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       );
       return stripKeys(res.Items?.[0]);
     },
-    async putEvent(event) {
+    async putEvent(event, { expectedUpdatedAt = null } = {}) {
+      const params = {
+        TableName: tableName,
+        Item: {
+          PK: `EVENT#${event.eventId}`,
+          SK: 'META',
+          GSI1PK: `CODE#${event.joinCode.toUpperCase()}`,
+          GSI1SK: `EVENT#${event.eventId}`,
+          entityType: 'EVENT',
+          ...event,
+        },
+      };
+      if (expectedUpdatedAt) {
+        params.ConditionExpression = 'updatedAt = :expectedUpdatedAt';
+        params.ExpressionAttributeValues = { ':expectedUpdatedAt': expectedUpdatedAt };
+      }
+      try {
+        await ddb.send(new PutCommand(params));
+      } catch (err) {
+        if (isConditionalFailure(err)) {
+          throw makeConflictError('Event was updated by another request. Please refresh and try again.');
+        }
+        throw err;
+      }
+      return event;
+    },
+    async createEventWithParticipant(event, creatorParticipant) {
       await ddb.send(
-        new PutCommand({
-          TableName: tableName,
-          Item: {
-            PK: `EVENT#${event.eventId}`,
-            SK: 'META',
-            GSI1PK: `CODE#${event.joinCode.toUpperCase()}`,
-            GSI1SK: `EVENT#${event.eventId}`,
-            entityType: 'EVENT',
-            ...event,
-          },
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: tableName,
+                Item: {
+                  PK: `EVENT#${event.eventId}`,
+                  SK: 'META',
+                  GSI1PK: `CODE#${event.joinCode.toUpperCase()}`,
+                  GSI1SK: `EVENT#${event.eventId}`,
+                  entityType: 'EVENT',
+                  ...event,
+                },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            {
+              Put: {
+                TableName: tableName,
+                Item: {
+                  PK: `EVENT#${event.eventId}`,
+                  SK: `PART#${creatorParticipant.userId}`,
+                  GSI2PK: `USER#${creatorParticipant.userId}`,
+                  GSI2SK: `EVENT#${event.eventId}`,
+                  entityType: 'PARTICIPANT',
+                  ...creatorParticipant,
+                },
+              },
+            },
+          ],
         }),
       );
       return event;
@@ -381,6 +554,44 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       );
       return participant;
     },
+    async joinParticipantIfOpen(eventId, participant) {
+      try {
+        await ddb.send(
+          new TransactWriteCommand({
+            TransactItems: [
+              {
+                ConditionCheck: {
+                  TableName: tableName,
+                  Key: { PK: `EVENT#${eventId}`, SK: 'META' },
+                  ConditionExpression: '#status = :open',
+                  ExpressionAttributeNames: { '#status': 'status' },
+                  ExpressionAttributeValues: { ':open': 'OPEN' },
+                },
+              },
+              {
+                Put: {
+                  TableName: tableName,
+                  Item: {
+                    PK: `EVENT#${eventId}`,
+                    SK: `PART#${participant.userId}`,
+                    GSI2PK: `USER#${participant.userId}`,
+                    GSI2SK: `EVENT#${eventId}`,
+                    entityType: 'PARTICIPANT',
+                    ...participant,
+                  },
+                },
+              },
+            ],
+          }),
+        );
+      } catch (err) {
+        if (isConditionalFailure(err)) {
+          throw makeConflictError('Matching has already started or this event is closed.');
+        }
+        throw err;
+      }
+      return participant;
+    },
     async deleteParticipant(eventId, userId) {
       await ddb.send(
         new DeleteCommand({
@@ -399,22 +610,13 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       const eventIds = [...new Set(memberships.map((m) => m.eventId))];
       if (eventIds.length === 0) return [];
 
+      const eventItems = await batchGetAll(
+        eventIds.map((id) => ({ PK: `EVENT#${id}`, SK: 'META' })),
+      );
       const eventMap = new Map();
-      for (let i = 0; i < eventIds.length; i += 100) {
-        const chunk = eventIds.slice(i, i + 100);
-        const res = await ddb.send(
-          new BatchGetCommand({
-            RequestItems: {
-              [tableName]: {
-                Keys: chunk.map((id) => ({ PK: `EVENT#${id}`, SK: 'META' })),
-              },
-            },
-          }),
-        );
-        for (const item of res.Responses?.[tableName] || []) {
-          const clean = stripKeys(item);
-          if (clean) eventMap.set(clean.eventId, clean);
-        }
+      for (const item of eventItems) {
+        const clean = stripKeys(item);
+        if (clean) eventMap.set(clean.eventId, clean);
       }
 
       const partByEvent = new Map(memberships.map((m) => [m.eventId, m]));
@@ -461,25 +663,53 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
       );
       return assignment;
     },
-    async replaceAssignmentsAndEvent(event, newAssignments, removedParticipantId = null) {
+    async replaceAssignmentsAndEvent(
+      event,
+      newAssignments,
+      removedParticipantId = null,
+      {
+        expectedMatchVersion = null,
+        expectedStatus = null,
+        demoteCreatorParticipant = null,
+      } = {},
+    ) {
       const existing = await this.listAssignmentsInternal(event.eventId);
       const newGivers = new Set(newAssignments.map((a) => a.giverId));
       const staleGivers = existing.filter((a) => !newGivers.has(a.giverId));
 
-      const transactItems = [
-        {
-          Put: {
-            TableName: tableName,
-            Item: {
-              PK: `EVENT#${event.eventId}`,
-              SK: 'META',
-              GSI1PK: `CODE#${event.joinCode.toUpperCase()}`,
-              GSI1SK: `EVENT#${event.eventId}`,
-              entityType: 'EVENT',
-              ...event,
-            },
-          },
+      const conditions = [];
+      const names = {};
+      const values = {};
+
+      if (expectedStatus !== null) {
+        conditions.push('#status = :expectedStatus');
+        names['#status'] = 'status';
+        values[':expectedStatus'] = expectedStatus;
+      }
+      if (expectedMatchVersion !== null) {
+        conditions.push('(attribute_not_exists(matchVersion) OR matchVersion = :expectedVersion)');
+        values[':expectedVersion'] = expectedMatchVersion;
+      }
+
+      const metaPut = {
+        TableName: tableName,
+        Item: {
+          PK: `EVENT#${event.eventId}`,
+          SK: 'META',
+          GSI1PK: `CODE#${event.joinCode.toUpperCase()}`,
+          GSI1SK: `EVENT#${event.eventId}`,
+          entityType: 'EVENT',
+          ...event,
         },
+      };
+      if (conditions.length > 0) {
+        metaPut.ConditionExpression = conditions.join(' AND ');
+        if (Object.keys(names).length > 0) metaPut.ExpressionAttributeNames = names;
+        metaPut.ExpressionAttributeValues = values;
+      }
+
+      const transactItems = [
+        { Put: metaPut },
         ...newAssignments.map((a) => ({
           Put: {
             TableName: tableName,
@@ -507,14 +737,77 @@ export async function createDynamoStore({ tableName = process.env.TABLE_NAME } =
           },
         });
       }
-
-      // Atomic transaction (fits up to 90 participants comfortably under DynamoDB's 100-item limit).
-      if (transactItems.length <= 100) {
-        await ddb.send(new TransactWriteCommand({ TransactItems: transactItems }));
-        return;
+      if (demoteCreatorParticipant) {
+        transactItems.push({
+          Put: {
+            TableName: tableName,
+            Item: {
+              PK: `EVENT#${event.eventId}`,
+              SK: `PART#${demoteCreatorParticipant.userId}`,
+              GSI2PK: `USER#${demoteCreatorParticipant.userId}`,
+              GSI2SK: `EVENT#${event.eventId}`,
+              entityType: 'PARTICIPANT',
+              ...demoteCreatorParticipant,
+            },
+          },
+        });
       }
 
-      throw new Error('Transaction exceeds DynamoDB 100-item limit.');
+      if (transactItems.length > 100) {
+        throw new Error('Transaction exceeds DynamoDB 100-item limit.');
+      }
+
+      try {
+        await ddb.send(new TransactWriteCommand({ TransactItems: transactItems }));
+      } catch (err) {
+        if (isConditionalFailure(err)) {
+          throw makeConflictError(
+            'Matches were updated concurrently by another request. Please refresh and try again.',
+          );
+        }
+        throw err;
+      }
+    },
+
+    async addElfNote(eventId, note) {
+      await ddb.send(
+        new PutCommand({
+          TableName: tableName,
+          Item: {
+            PK: `EVENT#${eventId}`,
+            SK: `NOTE#${note.threadGiverId}#${note.createdAt}#${note.noteId}`,
+            entityType: 'ELF_NOTE',
+            ...note,
+          },
+        }),
+      );
+      return note;
+    },
+    async listElfNotesForThread(eventId, giverId) {
+      const items = await queryAll({
+        TableName: tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: {
+          ':pk': `EVENT#${eventId}`,
+          ':prefix': `NOTE#${giverId}#`,
+        },
+      });
+      return items.map(stripKeys).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    },
+    async clearElfNotes(eventId) {
+      const items = await queryAll({
+        TableName: tableName,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': `EVENT#${eventId}`, ':prefix': 'NOTE#' },
+      });
+      for (const item of items) {
+        await ddb.send(
+          new DeleteCommand({
+            TableName: tableName,
+            Key: { PK: item.PK, SK: item.SK },
+          }),
+        );
+      }
     },
   };
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Gift, Loader2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Gift, Loader2, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from '../components/Toast';
 import type { CurrencyCode } from '../types';
@@ -26,6 +26,7 @@ export function CreateEventPage() {
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [exchangeDate, setExchangeDate] = useState(defaultDate());
   const [creatorParticipating, setCreatorParticipating] = useState(true);
+  const [requireSingleCycle, setRequireSingleCycle] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,6 +42,7 @@ export function CreateEventPage() {
         currency,
         exchangeDate,
         creatorParticipating,
+        requireSingleCycle,
       });
       toast.success(`Event created! Share code ${res.event.joinCode} with your friends.`);
       navigate(`/events/${res.event.eventId}`);
@@ -62,7 +64,7 @@ export function CreateEventPage() {
       </Link>
 
       <div className="festive-card mt-5 overflow-hidden rounded-3xl">
-        <div className="h-1.5 bg-gradient-to-r from-[#781D2D] via-[#D6B36A] to-[#245B45]" />
+        <div className="airmail-trim h-2 w-full opacity-90" />
         <div className="p-7 sm:p-9">
           <div className="flex items-center gap-3">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#B91C2C] to-[#781D2D] text-[#EFE2C1]">
@@ -167,7 +169,7 @@ export function CreateEventPage() {
                 type="checkbox"
                 checked={creatorParticipating}
                 onChange={(e) => setCreatorParticipating(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#B91C2C]"
+                className="mt-0.5 h-4 w-4 accent-[#B1202F]"
               />
               <div>
                 <p className="text-sm font-semibold text-[#1F1A1B]">
@@ -176,6 +178,25 @@ export function CreateEventPage() {
                 <p className="text-xs text-[#5F5456]">
                   Uncheck if you only want to organize the event without giving or receiving a gift.
                   Either way, matches stay private!
+                </p>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#1A483E]/25 bg-[#E6F0F4]/60 p-4">
+              <input
+                type="checkbox"
+                checked={requireSingleCycle}
+                onChange={(e) => setRequireSingleCycle(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#1A483E]"
+              />
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-[#0F2E28]">
+                  <RefreshCw className="h-3.5 w-3.5 text-[#1A483E]" />
+                  Single Giant Loop Guarantee (Hamiltonian Cycle)
+                </p>
+                <p className="text-xs text-[#50605B]">
+                  Connects everyone into one unbroken gift chain (A → B → C → … → A) so nobody gets
+                  stuck in tiny A ↔ B mini-swaps where matches are easy to guess.
                 </p>
               </div>
             </label>

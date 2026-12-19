@@ -141,7 +141,7 @@ export function AuthPage({ initialView }: AuthPageProps) {
   return (
     <div className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md flex-col justify-center px-4 py-12 sm:px-0">
       <div className="festive-card overflow-hidden rounded-3xl">
-        <div className="h-1.5 bg-gradient-to-r from-[#781D2D] via-[#D6B36A] to-[#245B45]" />
+        <div className="airmail-trim h-2 w-full opacity-90" />
         <div className="p-7 sm:p-8">
           <div className="mb-6 flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#B91C2C] to-[#781D2D] text-[#EFE2C1] shadow-sm">

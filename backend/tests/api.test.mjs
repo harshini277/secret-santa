@@ -230,3 +230,89 @@ test('auth module rejects invalid tokens', async () => {
   const bad = await call('GET', '/api/me', { token: 'not.a.valid.jwt' });
   assert.equal(bad.status, 401);
 });
+
+test('concurrency guard rejects stale matchVersion updates with 409', async () => {
+  const { call, register, store } = createTestClient();
+  const alice = await register('Alice', 'c_alice@example.com');
+  const bob = await register('Bob', 'c_bob@example.com');
+  const carol = await register('Carol', 'c_carol@example.com');
+
+  const createRes = await call('POST', '/api/events', {
+    token: alice.token,
+    body: {
+      name: 'Concurrency Swap',
+      description: '',
+      budget: 20,
+      currency: 'USD',
+      exchangeDate: '2026-12-25',
+      creatorParticipating: true,
+    },
+  });
+  const { eventId, joinCode } = createRes.data.event;
+  await call('POST', '/api/events/join', { token: bob.token, body: { joinCode } });
+  await call('POST', '/api/events/join', { token: carol.token, body: { joinCode } });
+
+  const matchRes = await call('POST', `/api/events/${eventId}/match`, { token: alice.token });
+  assert.equal(matchRes.status, 200);
+  assert.ok(matchRes.data.proof.proofHash);
+
+  const staleEvent = await store.getEvent(eventId);
+  await assert.rejects(
+    () =>
+      store.replaceAssignmentsAndEvent(
+        { ...staleEvent, matchVersion: 99 },
+        [],
+        null,
+        { expectedMatchVersion: 0 },
+      ),
+    (err) => err.status === 409 && err.code === 'CONFLICT',
+  );
+});
+
+test('anonymous Elf Post Q&A keeps identities hidden and Big Reveal unlocks after close', async () => {
+  const { call, register } = createTestClient();
+  const alice = await register('Alice', 'ep_alice@example.com');
+  const demo = await call('POST', '/api/demo/seed-event', { token: alice.token });
+  assert.equal(demo.status, 201);
+  const eventId = demo.data.event.eventId;
+  assert.equal(demo.data.proof.singleCycleSatisfied, true);
+
+  // Big Reveal must be locked while event is active!
+  const lockedReveal = await call('GET', `/api/events/${eventId}/big-reveal`, { token: alice.token });
+  assert.equal(lockedReveal.status, 403);
+
+  // Elf Post from anonymous Santa is visible WITHOUT revealing Santa identity!
+  const inbox = await call('GET', `/api/events/${eventId}/elf-post`, { token: alice.token });
+  assert.equal(inbox.status, 200);
+  assert.equal(inbox.data.fromMySanta.length, 1);
+  const inboxJson = JSON.stringify(inbox.data);
+  assert.ok(!inboxJson.includes('usr_demo_'), 'Must never leak sender userId in Elf Post');
+  assert.ok(!inboxJson.includes('threadGiverId'), 'Must never expose threadGiverId');
+
+  // Reply to anonymous Santa works
+  const reply = await call('POST', `/api/events/${eventId}/elf-post`, {
+    token: alice.token,
+    body: { thread: 'from_santa', text: 'Spiced bakery candles sound amazing!' },
+  });
+  assert.equal(reply.status, 201);
+  assert.equal(reply.data.note.fromMe, true);
+
+  // Break wax seal on caller's match
+  const reveal = await call('POST', `/api/events/${eventId}/my-match/reveal`, { token: alice.token });
+  assert.equal(reveal.status, 200);
+  assert.ok(Array.isArray(reveal.data.recipientWishlist.tags));
+
+  // Organizer triggers post-exchange Big Reveal Ceremony
+  const unlock = await call('POST', `/api/events/${eventId}/big-reveal`, {
+    token: alice.token,
+    body: { confirm: true },
+  });
+  assert.equal(unlock.status, 200);
+  assert.ok(unlock.data.event.bigRevealAt);
+
+  // Now full chain & superlatives are visible!
+  const ceremony = await call('GET', `/api/events/${eventId}/big-reveal`, { token: alice.token });
+  assert.equal(ceremony.status, 200);
+  assert.equal(ceremony.data.chain.length, 8);
+  assert.ok(ceremony.data.superlatives.length >= 1);
+});

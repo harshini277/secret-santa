@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -15,16 +15,33 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { useToast } from '../components/Toast';
 import type { DashboardData, EventSummary } from '../types';
 import { EventStatusBadge, GiftStatusBadge } from '../components/Badge';
 import { daysUntil, formatCurrency, formatDate } from '../utils/format';
 
 export function DashboardPage() {
-  const { user } = useAuth();
+  const { user, authMode } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'created' | 'joined'>('all');
+  const [seedingDemo, setSeedingDemo] = useState(false);
+
+  const handleSeedDemo = async () => {
+    setSeedingDemo(true);
+    try {
+      const res = await api.seedDemoEvent();
+      toast.success('Nordic demo party created! Break your wax seal inside.');
+      navigate(`/events/${res.event.eventId}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not seed demo party.');
+    } finally {
+      setSeedingDemo(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -65,8 +82,9 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Welcome Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#781D2D] via-[#8A1C2E] to-[#4E111C] p-7 text-white shadow-lg sm:p-9">
+      {/* Welcome Banner — Midnight Pine Dispatch Desk */}
+      <div className="relative overflow-hidden rounded-3xl border-2 border-[#091D19] bg-gradient-to-r from-[#0F2E28] via-[#143B32] to-[#1A483E] p-7 text-[#FAF6EC] shadow-[5px_6px_0_rgba(15,46,40,0.16)] sm:p-9">
+        <div className="airmail-trim absolute inset-x-0 top-0 h-2 opacity-90" />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-[#D6B36A]/20 blur-3xl"
@@ -88,7 +106,7 @@ export function DashboardPage() {
           <div className="flex flex-wrap gap-3">
             <Link
               to="/events/new"
-              className="inline-flex items-center gap-2 rounded-full bg-[#D6B36A] px-5 py-2.5 text-sm font-bold text-[#3D1219] shadow-sm transition hover:brightness-105"
+              className="inline-flex items-center gap-2 rounded-full bg-[#E2BE63] px-5 py-2.5 text-sm font-bold text-[#0F2E28] shadow-[2px_3px_0_#091D19] transition hover:-translate-y-0.5"
             >
               <Plus className="h-4 w-4" />
               Create Event
@@ -100,6 +118,21 @@ export function DashboardPage() {
               <Ticket className="h-4 w-4" />
               Join Event
             </Link>
+            {authMode === 'local' && (
+              <button
+                type="button"
+                disabled={seedingDemo}
+                onClick={handleSeedDemo}
+                className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#E2BE63] bg-transparent px-4 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#F5E6BC] transition hover:bg-[#E2BE63]/18 disabled:opacity-60"
+              >
+                {seedingDemo ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-[#E2BE63]" />
+                )}
+                Try Demo Party
+              </button>
+            )}
           </div>
         </div>
       </div>

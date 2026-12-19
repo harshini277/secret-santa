@@ -1,13 +1,18 @@
 import type {
   AuthMode,
+  BigRevealResponse,
   CurrencyCode,
   DashboardData,
   DropoutPreview,
+  ElfNote,
+  ElfPostResponse,
   EventDetailResponse,
   EventSummary,
   GiftStatus,
+  MatchProof,
   MyMatchResponse,
   RestrictedPair,
+  RestrictionDirection,
   UserProfile,
   Wishlist,
   WishlistItem,
@@ -137,10 +142,19 @@ export const api = {
   // Dashboard
   getDashboard: () => request<DashboardData>('GET', '/dashboard'),
 
+  // One-click demo event (Local Dev Mode only)
+  seedDemoEvent: () =>
+    request<{ event: EventDetailResponse['event']; proof: MatchProof }>(
+      'POST',
+      '/demo/seed-event',
+    ),
+
   // Wishlists (caller only)
   getMyWishlist: () => request<{ wishlist: Wishlist }>('GET', '/wishlists/me'),
-  updateMyPreferences: (preferences: string) =>
-    request<{ wishlist: Wishlist }>('PUT', '/wishlists/me', { body: { preferences } }),
+  updateMyPreferences: (preferences: string, tags?: string[]) =>
+    request<{ wishlist: Wishlist }>('PUT', '/wishlists/me', {
+      body: tags !== undefined ? { preferences, tags } : { preferences },
+    }),
   addWishlistItem: (item: {
     title: string;
     note: string;
@@ -168,6 +182,7 @@ export const api = {
     currency: CurrencyCode;
     exchangeDate: string;
     creatorParticipating: boolean;
+    requireSingleCycle?: boolean;
   }) => request<{ event: EventDetailResponse['event'] }>('POST', '/events', { body: data }),
   joinEvent: (joinCode: string) =>
     request<{ event: EventDetailResponse['event']; alreadyJoined: boolean }>('POST', '/events/join', {
@@ -183,6 +198,7 @@ export const api = {
       budget: number;
       currency: CurrencyCode;
       exchangeDate: string;
+      requireSingleCycle?: boolean;
     },
   ) =>
     request<{ event: EventDetailResponse['event'] }>(
@@ -196,12 +212,27 @@ export const api = {
       `/events/${encodeURIComponent(eventId)}/close`,
     ),
 
+  // Big Reveal Ceremony (post-exchange, organizer-unlocked)
+  triggerBigReveal: (eventId: string) =>
+    request<{ event: EventDetailResponse['event'] }>(
+      'POST',
+      `/events/${encodeURIComponent(eventId)}/big-reveal`,
+      { body: { confirm: true } },
+    ),
+  getBigReveal: (eventId: string) =>
+    request<BigRevealResponse>('GET', `/events/${encodeURIComponent(eventId)}/big-reveal`),
+
   // Restricted pairs (organizer only, before matching)
-  addRestriction: (eventId: string, userA: string, userB: string) =>
+  addRestriction: (
+    eventId: string,
+    userA: string,
+    userB: string,
+    direction: RestrictionDirection = 'MUTUAL',
+  ) =>
     request<{ restriction: RestrictedPair }>(
       'POST',
       `/events/${encodeURIComponent(eventId)}/restrictions`,
-      { body: { userA, userB } },
+      { body: { userA, userB, direction } },
     ),
   removeRestriction: (eventId: string, pairId: string) =>
     request<{ ok: boolean }>(
@@ -211,16 +242,21 @@ export const api = {
 
   // Matching & authorized redraw (organizer only)
   runMatching: (eventId: string) =>
-    request<{ ok: boolean; matchedCount: number; matchVersion: number; message: string }>(
-      'POST',
-      `/events/${encodeURIComponent(eventId)}/match`,
-    ),
+    request<{
+      ok: boolean;
+      matchedCount: number;
+      matchVersion: number;
+      proof?: MatchProof;
+      message: string;
+    }>('POST', `/events/${encodeURIComponent(eventId)}/match`),
   redrawMatching: (eventId: string) =>
-    request<{ ok: boolean; matchedCount: number; matchVersion: number; message: string }>(
-      'POST',
-      `/events/${encodeURIComponent(eventId)}/redraw`,
-      { body: { confirm: true } },
-    ),
+    request<{
+      ok: boolean;
+      matchedCount: number;
+      matchVersion: number;
+      proof?: MatchProof;
+      message: string;
+    }>('POST', `/events/${encodeURIComponent(eventId)}/redraw`, { body: { confirm: true } }),
 
   // Private match reveal & gift tracking (caller only)
   getMyMatch: (eventId: string) =>
@@ -233,6 +269,14 @@ export const api = {
       `/events/${encodeURIComponent(eventId)}/my-match/gift-status`,
       { body: { giftStatus } },
     ),
+
+  // Anonymous Elf Post (two-way Q&A)
+  getElfPost: (eventId: string) =>
+    request<ElfPostResponse>('GET', `/events/${encodeURIComponent(eventId)}/elf-post`),
+  sendElfNote: (eventId: string, thread: 'to_recipient' | 'from_santa', text: string) =>
+    request<{ note: ElfNote }>('POST', `/events/${encodeURIComponent(eventId)}/elf-post`, {
+      body: { thread, text },
+    }),
 
   // Dropout preview & participant removal (organizer only)
   previewDropout: (eventId: string, userId: string) =>

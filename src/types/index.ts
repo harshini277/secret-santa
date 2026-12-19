@@ -8,6 +8,24 @@ export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'INR' | 'CAD' | 'AUD';
 
 export type WishlistPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 
+export type RestrictionDirection = 'MUTUAL' | 'ONE_WAY';
+
+export interface MatchProof {
+  algorithm: string;
+  participantCount: number;
+  solveTimeMs: number;
+  backtrackSteps: number;
+  cycleCount: number;
+  cycleLengths: number[];
+  singleCycleRequired: boolean;
+  singleCycleSatisfied: boolean;
+  affinityScore: number;
+  restrictionCount: number;
+  directedRestrictionCount: number;
+  proofHash: string;
+  generatedAt: string;
+}
+
 export interface UserProfile {
   userId: string;
   name: string;
@@ -29,6 +47,7 @@ export interface WishlistItem {
 export interface Wishlist {
   userId: string;
   preferences: string;
+  tags: string[];
   items: WishlistItem[];
   updatedAt: string | null;
 }
@@ -90,6 +109,7 @@ export interface RestrictedPair {
   pairId: string;
   userA: string;
   userB: string;
+  direction: RestrictionDirection;
   userAName: string;
   userBName: string;
   createdAt: string;
@@ -115,9 +135,12 @@ export interface EventDetailResponse {
     status: EventStatus;
     creatorId: string;
     creatorName: string;
+    requireSingleCycle: boolean;
     matchVersion: number;
     matchedAt: string | null;
     closedAt: string | null;
+    bigRevealAt: string | null;
+    lastProof: MatchProof | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -133,6 +156,10 @@ export interface EventDetailResponse {
     revealed: boolean;
     rematched: boolean;
     giftStatus: GiftStatus | null;
+  };
+  elfPostCounts?: {
+    toRecipient: number;
+    fromSanta: number;
   };
   giftProgressSummary: GiftProgressSummary | null;
 }
@@ -151,8 +178,10 @@ export interface MyMatchResponse {
   };
   recipientWishlist?: {
     preferences: string;
+    tags: string[];
     items: WishlistItem[];
   };
+  sharedTags?: string[];
 }
 
 export interface DropoutPreview {
@@ -164,4 +193,42 @@ export interface DropoutPreview {
   affectedCount: number;
   preservedCount: number;
   message: string;
+}
+
+export interface ElfNote {
+  noteId: string;
+  role: 'SANTA' | 'RECIPIENT';
+  fromMe: boolean;
+  text: string;
+  createdAt: string;
+}
+
+export interface ElfPostResponse {
+  toMyRecipient: ElfNote[];
+  fromMySanta: ElfNote[];
+  canMessageRecipient: boolean;
+  canMessageSanta: boolean;
+}
+
+export interface BigRevealEdge {
+  giverId: string;
+  giverName: string;
+  recipientId: string;
+  recipientName: string;
+  giftStatus: GiftStatus;
+  sharedTags: string[];
+}
+
+export interface BigRevealSuperlative {
+  id: string;
+  title: string;
+  winnerName: string;
+  detail: string;
+}
+
+export interface BigRevealResponse {
+  bigRevealAt: string;
+  proof: MatchProof | null;
+  chain: BigRevealEdge[];
+  superlatives: BigRevealSuperlative[];
 }

@@ -16,7 +16,9 @@ import {
   Lock,
   Pencil,
   RefreshCw,
+  ShieldCheck,
   Shuffle,
+  Sparkles,
   Trash2,
   UserMinus,
   Users,
@@ -27,14 +29,18 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { EventStatusBadge } from '../components/Badge';
 import { RevealCard } from '../components/RevealCard';
+import { ElfPostPanel } from '../components/ElfPostPanel';
+import { BigRevealModal } from '../components/BigRevealModal';
 import { Modal } from '../components/Modal';
 import { copyToClipboard, formatCurrency, formatDate, getInitials } from '../utils/format';
 import type {
+  BigRevealResponse,
   CurrencyCode,
   DropoutPreview,
   EventDetailResponse,
   GiftStatus,
   MyMatchResponse,
+  RestrictionDirection,
 } from '../types';
 
 const CURRENCIES: CurrencyCode[] = ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD'];
@@ -53,7 +59,14 @@ export function EventDetailPage() {
   // Restricted pairs form
   const [pairA, setPairA] = useState('');
   const [pairB, setPairB] = useState('');
+  const [pairDirection, setPairDirection] = useState<RestrictionDirection>('MUTUAL');
   const [addingPair, setAddingPair] = useState(false);
+
+  // Big Reveal ceremony state
+  const [bigRevealOpen, setBigRevealOpen] = useState(false);
+  const [bigRevealData, setBigRevealData] = useState<BigRevealResponse | null>(null);
+  const [bigRevealConfirmOpen, setBigRevealConfirmOpen] = useState(false);
+  const [launchingReveal, setLaunchingReveal] = useState(false);
 
   // Matching / redraw / close states
   const [matching, setMatching] = useState(false);
@@ -146,15 +159,48 @@ export function EventDetailPage() {
     setAddingPair(true);
     setMatchError('');
     try {
-      await api.addRestriction(eventId, pairA, pairB);
+      await api.addRestriction(eventId, pairA, pairB, pairDirection);
       setPairA('');
       setPairB('');
-      toast.success('Restricted pair added.');
+      toast.success(
+        pairDirection === 'ONE_WAY'
+          ? 'One-way exclusion added (A → B).'
+          : 'Mutual restricted pair added (A ↔ B).',
+      );
       await loadAll();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not add restriction.');
     } finally {
       setAddingPair(false);
+    }
+  };
+
+  const handleLaunchBigReveal = async () => {
+    if (!eventId) return;
+    setLaunchingReveal(true);
+    try {
+      await api.triggerBigReveal(eventId);
+      const data = await api.getBigReveal(eventId);
+      setBigRevealData(data);
+      setBigRevealConfirmOpen(false);
+      setBigRevealOpen(true);
+      toast.success('Big Reveal ceremony unlocked for everyone!');
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not unlock Big Reveal.');
+    } finally {
+      setLaunchingReveal(false);
+    }
+  };
+
+  const handleViewBigReveal = async () => {
+    if (!eventId) return;
+    try {
+      const data = await api.getBigReveal(eventId);
+      setBigRevealData(data);
+      setBigRevealOpen(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Big Reveal is not unlocked yet.');
     }
   };
 
@@ -339,7 +385,7 @@ export function EventDetailPage() {
 
       {/* Event Header Card */}
       <div className="festive-card mt-4 overflow-hidden rounded-3xl">
-        <div className="h-1.5 bg-gradient-to-r from-[#781D2D] via-[#D6B36A] to-[#245B45]" />
+        <div className="airmail-trim h-2 w-full opacity-90" />
         <div className="p-6 sm:p-8">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-start">
             <div className="min-w-0 flex-1">
@@ -445,27 +491,103 @@ export function EventDetailPage() {
             />
           )}
 
-          {/* Anonymous Aggregate Gift Progress */}
+          {/* Anonymous Elf Post Q&A (available once matched) */}
+          {role.isParticipant && !isOpen && eventId && (
+            <ElfPostPanel
+              eventId={eventId}
+              eventClosed={isClosed}
+              revealed={Boolean(myMatch?.revealed)}
+            />
+          )}
+
+          {/* Post-Exchange Big Reveal Ceremony Banner */}
+          {!isOpen && (
+            <div className="kraft-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
+              <div>
+                <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#B1202F]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Post-Exchange Ceremony
+                </p>
+                <h3 className="mt-1 font-display text-xl font-bold text-[#0F2E28]">
+                  {event.bigRevealAt ? 'The Big Reveal Is Live!' : 'Ready for the After-Party Reveal?'}
+                </h3>
+                <p className="mt-0.5 text-xs text-[#5B492C]">
+                  {event.bigRevealAt
+                    ? 'Inspect the full circular gift chain graph and holiday superlatives!'
+                    : 'Only the organizer can close the exchange & unlock the full chain graph.'}
+                </p>
+              </div>
+              {event.bigRevealAt ? (
+                <button
+                  type="button"
+                  onClick={handleViewBigReveal}
+                  className="inline-flex items-center gap-2 rounded-full border-2 border-[#0F2E28] bg-[#E2BE63] px-5 py-2.5 text-xs font-extrabold text-[#0F2E28] shadow-[2px_3px_0_#0F2E28] transition hover:-translate-y-0.5"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Open Big Reveal Graph
+                </button>
+              ) : role.isCreator ? (
+                <button
+                  type="button"
+                  onClick={() => setBigRevealConfirmOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-full border-2 border-[#821420] bg-[#B1202F] px-5 py-2.5 text-xs font-bold text-white shadow-[2px_3px_0_#0F2E28] transition hover:-translate-y-0.5"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  Unlock Big Reveal
+                </button>
+              ) : null}
+            </div>
+          )}
+
+          {/* Anonymous Aggregate Gift Progress — Glowing Fairy Lights */}
           {giftProgressSummary && totalGifts > 0 && (
-            <div className="festive-card rounded-3xl p-6">
+            <div className="paper-card rounded-2xl p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-xl font-semibold text-[#781D2D]">
-                    Exchange Gift Progress
+                  <h2 className="font-display text-xl font-bold text-[#0F2E28]">
+                    Party Gift Lights
                   </h2>
-                  <p className="text-xs text-[#5F5456]">
-                    Aggregate totals only — individual giver status stays hidden to prevent
-                    spoilers.
+                  <p className="text-xs text-[#50605B]">
+                    Each bulb lights up as a secret gift progresses — zero individual spoilers.
                   </p>
                 </div>
-                <span className="rounded-full bg-[#245B45]/10 px-3 py-1 text-xs font-bold text-[#245B45]">
+                <span className="rounded-full bg-[#1A483E]/12 px-3 py-1 font-mono text-[11px] font-bold text-[#0F2E28]">
                   {deliveredPct}% delivered
                 </span>
               </div>
 
-              <div className="mt-4 h-3 overflow-hidden rounded-full bg-[#F8F6F3] ring-1 ring-[#EAE2D6]">
+              {/* String of holiday lights reflecting aggregate statuses */}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 rounded-xl bg-[#0F2E28] px-4 py-4">
+                {Array.from({ length: totalGifts }, (_, idx) => {
+                  const delivered = giftProgressSummary.delivered;
+                  const ready = giftProgressSummary.ready;
+                  const purchased = giftProgressSummary.purchased;
+                  let color = '#2C4D45';
+                  let glow = 'none';
+                  if (idx < delivered) {
+                    color = '#58D68D';
+                    glow = '0 0 12px #58D68D';
+                  } else if (idx < delivered + ready) {
+                    color = '#E2BE63';
+                    glow = '0 0 12px #E2BE63';
+                  } else if (idx < delivered + ready + purchased) {
+                    color = '#E75A67';
+                    glow = '0 0 12px #E75A67';
+                  }
+                  return (
+                    <span
+                      key={idx}
+                      className="h-4 w-4 rounded-full border border-white/25 transition-all duration-300"
+                      style={{ backgroundColor: color, boxShadow: glow }}
+                      title="Anonymous gift light"
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#E6F0F4]">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#D6B36A] via-[#B91C2C] to-[#245B45] transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[#E2BE63] via-[#B1202F] to-[#1A483E] transition-all duration-500"
                   style={{ width: `${activeGiftPct}%` }}
                 />
               </div>
@@ -544,19 +666,43 @@ export function EventDetailPage() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE2D6] bg-[#F8F6F3] p-4">
-                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5F5456]">
-                    <Lock className="h-3.5 w-3.5 text-[#245B45]" />
-                    Assignments are sealed — even you cannot see the full list.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setRedrawOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#B91C2C]/35 bg-white px-4 py-2 text-xs font-semibold text-[#B91C2C] hover:bg-[#B91C2C]/8"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    Authorized Redraw
-                  </button>
+                <div className="mt-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EAE2D6] bg-[#F5EFE2] p-4">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#50605B]">
+                      <Lock className="h-3.5 w-3.5 text-[#1A483E]" />
+                      Assignments are sealed — even you cannot see the full list.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRedrawOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#B1202F]/35 bg-white px-4 py-2 text-xs font-semibold text-[#B1202F] hover:bg-[#B1202F]/8"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Authorized Redraw
+                    </button>
+                  </div>
+
+                  {/* Proof-of-Validity Certificate Stamp */}
+                  {event.lastProof && (
+                    <div className="rounded-xl border border-dashed border-[#1A483E]/40 bg-[#E6F0F4]/65 p-3.5 font-mono text-[10px] text-[#0F2E28]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                        <span className="inline-flex items-center gap-1 text-[#1A483E]">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          VERIFIED · HASH #{event.lastProof.proofHash}
+                        </span>
+                        <span>{event.lastProof.algorithm}</span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[#50605B]">
+                        <span>Solve: {event.lastProof.solveTimeMs}ms</span>
+                        <span>Steps: {event.lastProof.backtrackSteps}</span>
+                        <span>
+                          Cycles: {event.lastProof.cycleCount} ({event.lastProof.cycleLengths.join('+')})
+                        </span>
+                        <span>Affinity: +{event.lastProof.affinityScore}</span>
+                        <span>Rules: {event.lastProof.restrictionCount}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -694,13 +840,39 @@ export function EventDetailPage() {
                         ))}
                     </select>
                   </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPairDirection('MUTUAL')}
+                      className={`rounded-lg border px-2 py-1.5 font-mono text-[10px] font-bold transition ${
+                        pairDirection === 'MUTUAL'
+                          ? 'border-[#0F2E28] bg-[#0F2E28] text-[#E2BE63]'
+                          : 'border-[#0F2E28]/15 bg-[#F5EFE2] text-[#50605B]'
+                      }`}
+                    >
+                      Mutual (A ↔ B)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPairDirection('ONE_WAY')}
+                      className={`rounded-lg border px-2 py-1.5 font-mono text-[10px] font-bold transition ${
+                        pairDirection === 'ONE_WAY'
+                          ? 'border-[#B1202F] bg-[#B1202F] text-white'
+                          : 'border-[#0F2E28]/15 bg-[#F5EFE2] text-[#50605B]'
+                      }`}
+                    >
+                      One-Way (A → B)
+                    </button>
+                  </div>
                   <button
                     type="submit"
                     disabled={addingPair || !pairA || !pairB || pairA === pairB}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#D6B36A] bg-[#F8F6F3] px-4 py-2 text-xs font-semibold text-[#781D2D] transition hover:bg-[#EFE2C1]/45 disabled:opacity-50"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#0F2E28]/25 bg-[#F5EFE2] px-4 py-2 text-xs font-bold text-[#0F2E28] transition hover:bg-[#E2BE63]/45 disabled:opacity-50"
                   >
                     {addingPair && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Add Mutual Exclusion
+                    {pairDirection === 'ONE_WAY'
+                      ? 'Add One-Way Exclusion'
+                      : 'Add Mutual Exclusion'}
                   </button>
                 </form>
               )}
@@ -716,10 +888,15 @@ export function EventDetailPage() {
                       key={pair.pairId}
                       className="flex items-center justify-between gap-2 rounded-2xl border border-[#EAE2D6] bg-[#F8F6F3]/80 px-3.5 py-2.5 text-xs"
                     >
-                      <span className="font-medium text-[#1F1A1B]">
+                      <span className="font-medium text-[#172321]">
                         {pair.userAName}{' '}
-                        <span className="mx-1 font-bold text-[#B91C2C]">&harr;</span>{' '}
+                        <span className="mx-1 font-bold text-[#B1202F]">
+                          {pair.direction === 'ONE_WAY' ? '→' : '↔'}
+                        </span>{' '}
                         {pair.userBName}
+                        <span className="ml-2 rounded bg-[#E6F0F4] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#0F2E28]">
+                          {pair.direction === 'ONE_WAY' ? '1-WAY' : 'MUTUAL'}
+                        </span>
                       </span>
                       {isOpen && (
                         <button
@@ -977,6 +1154,46 @@ export function EventDetailPage() {
           </button>
         </div>
       </Modal>
+      {/* Big Reveal Confirmation Modal */}
+      <Modal
+        open={bigRevealConfirmOpen}
+        onClose={() => setBigRevealConfirmOpen(false)}
+        title="Launch the Big Reveal Ceremony?"
+        subtitle="This closes the event and reveals the complete Secret Santa gift chain to everyone in the group."
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[#C8B48E] bg-[#F5E6BC]/45 p-4 text-xs leading-relaxed text-[#5B492C]">
+            Only click confirm after gifts have been exchanged! Everyone in this party will be able
+            to explore the circular gift chain graph and see the holiday superlative awards.
+          </div>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setBigRevealConfirmOpen(false)}
+              className="rounded-full border border-[#0F2E28]/20 px-5 py-2.5 text-sm font-semibold text-[#50605B]"
+            >
+              Not Yet
+            </button>
+            <button
+              type="button"
+              disabled={launchingReveal}
+              onClick={handleLaunchBigReveal}
+              className="inline-flex items-center gap-2 rounded-full bg-[#B1202F] px-6 py-2.5 text-sm font-bold text-white shadow-[2px_3px_0_#0F2E28]"
+            >
+              {launchingReveal && <Loader2 className="h-4 w-4 animate-spin" />}
+              Close &amp; Reveal All
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Big Reveal Chain Graph Ceremony Modal */}
+      <BigRevealModal
+        open={bigRevealOpen}
+        onClose={() => setBigRevealOpen(false)}
+        data={bigRevealData}
+        eventName={event.name}
+      />
     </div>
   );
 }

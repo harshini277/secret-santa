@@ -33,7 +33,118 @@ import {
 const VALID_GIFT_STATUSES = ['NOT_STARTED', 'PURCHASED', 'READY', 'DELIVERED'];
 const VALID_CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'CAD', 'AUD'];
 const VALID_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'];
+const VALID_DIRECTIONS = ['MUTUAL', 'ONE_WAY'];
 const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const DEMO_GUESTS = [
+  {
+    userId: 'usr_demo_astrid',
+    name: 'Astrid Lind',
+    email: 'astrid@nordic-demo.local',
+    preferences: 'Wool socks, cardamom buns, cedarwood candles, and slow Sunday pour-overs.',
+    tags: ['coffee', 'cozy', 'baking', 'handmade'],
+    items: [
+      { itemId: 'wl_d_a1', title: 'Hand-thrown stoneware mug', note: 'Speckled cream or pine green glaze', url: '', priority: 'HIGH' },
+      { itemId: 'wl_d_a2', title: 'Nordic baking recipe booklet', note: 'Love cinnamon & saffron buns', url: '', priority: 'MEDIUM' },
+    ],
+  },
+  {
+    userId: 'usr_demo_bjorn',
+    name: 'Bjorn Solberg',
+    email: 'bjorn@nordic-demo.local',
+    preferences: 'Independently roasted beans, indie strategy board games, and brass desk gadgets.',
+    tags: ['coffee', 'games', 'tech', 'minimal'],
+    items: [
+      { itemId: 'wl_d_b1', title: 'Compact travel card game', note: 'Something easy to teach in 5 minutes', url: '', priority: 'HIGH' },
+      { itemId: 'wl_d_b2', title: 'Light roast whole beans', note: 'Ethiopian or Kenyan if possible', url: '', priority: 'HIGH' },
+    ],
+  },
+  {
+    userId: 'usr_demo_freya',
+    name: 'Freya Holm',
+    email: 'freya@nordic-demo.local',
+    preferences: 'Mystery novels, loose-leaf herbal teas, and tiny botanical prints.',
+    tags: ['books', 'tea', 'plants', 'cozy'],
+    items: [
+      { itemId: 'wl_d_f1', title: 'Glass tea infuser jar', note: 'For winter evenings', url: '', priority: 'MEDIUM' },
+      { itemId: 'wl_d_f2', title: 'Cozy Scandinavian noir paperback', note: 'No spoilers please!', url: '', priority: 'HIGH' },
+    ],
+  },
+  {
+    userId: 'usr_demo_soren',
+    name: 'Soren Bakke',
+    email: 'soren@nordic-demo.local',
+    preferences: 'Outdoor camp gear, sketchbooks, fountain pens, and dark chocolate.',
+    tags: ['outdoors', 'art', 'stationery', 'chocolate'],
+    items: [
+      { itemId: 'wl_d_s1', title: 'Dot-grid pocket notebook', note: 'Hardcover linen preferred', url: '', priority: 'HIGH' },
+      { itemId: 'wl_d_s2', title: '70% sea-salt dark chocolate bar', note: 'Always welcome', url: '', priority: 'LOW' },
+    ],
+  },
+  {
+    userId: 'usr_demo_ingrid',
+    name: 'Ingrid Dahl',
+    email: 'ingrid@nordic-demo.local',
+    preferences: 'Houseplants, ceramic planters, handmade soaps, and vinyl jazz.',
+    tags: ['plants', 'handmade', 'music', 'minimal'],
+    items: [
+      { itemId: 'wl_d_i1', title: 'Mini terracotta propagation vase', note: 'Fits a sunny windowsill', url: '', priority: 'HIGH' },
+      { itemId: 'wl_d_i2', title: 'Pine & eucalyptus bath soap', note: 'Natural ingredients please', url: '', priority: 'MEDIUM' },
+    ],
+  },
+  {
+    userId: 'usr_demo_mikkel',
+    name: 'Mikkel Vik',
+    email: 'mikkel@nordic-demo.local',
+    preferences: 'Spiced cocoa, warm beanies, sci-fi paperbacks, and desk organizers.',
+    tags: ['books', 'cozy', 'games', 'chocolate'],
+    items: [
+      { itemId: 'wl_d_m1', title: 'Ribbed knit winter beanie', note: 'Charcoal, forest green, or rust', url: '', priority: 'HIGH' },
+      { itemId: 'wl_d_m2', title: 'Peppermint hot cocoa tin', note: 'Extra marshmallow energy', url: '', priority: 'MEDIUM' },
+    ],
+  },
+  {
+    userId: 'usr_demo_nora',
+    name: 'Nora Krog',
+    email: 'nora@nordic-demo.local',
+    preferences: 'Watercolor postcards, spiced tea, artisanal honey, and warm scarf clips.',
+    tags: ['art', 'tea', 'baking', 'handmade'],
+    items: [
+      { itemId: 'wl_d_n1', title: 'Wildflower honey jar', note: 'Local or small-batch', url: '', priority: 'HIGH' },
+      { itemId: 'wl_d_n2', title: 'Cotton watercolor postcard pad', note: 'Cold press 300gsm', url: '', priority: 'MEDIUM' },
+    ],
+  },
+];
+
+function cleanTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of rawTags) {
+    if (typeof raw !== 'string') continue;
+    const tag = raw.trim().toLowerCase().replace(/[^a-z0-9\- ]/g, '').slice(0, 24);
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+function findSharedTags(tagsA = [], tagsB = []) {
+  const setB = new Set((tagsB || []).map((t) => t.toLowerCase()));
+  return (tagsA || []).filter((t) => setB.has(t.toLowerCase()));
+}
+
+async function loadTagsByUserIds(store, userIds) {
+  const entries = await Promise.all(
+    userIds.map(async (id) => {
+      const wl = await store.getWishlist(id);
+      return [id, wl.tags || []];
+    }),
+  );
+  return Object.fromEntries(entries);
+}
 
 function makeJoinCode(length = 8) {
   let code = '';
@@ -102,6 +213,7 @@ function formatRestrictedPair(pair, nameById) {
     pairId: pair.pairId,
     userA: pair.userA,
     userB: pair.userB,
+    direction: String(pair.direction || 'MUTUAL').toUpperCase() === 'ONE_WAY' ? 'ONE_WAY' : 'MUTUAL',
     userAName: nameById[pair.userA] || 'Participant',
     userBName: nameById[pair.userB] || 'Participant',
     createdAt: pair.createdAt,
@@ -320,9 +432,11 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         required: false,
       });
       const existing = await store.getWishlist(currentUser.userId);
+      const tags = body.tags !== undefined ? cleanTags(body.tags) : existing.tags || [];
       const updated = {
         userId: currentUser.userId,
         preferences,
+        tags,
         items: existing.items || [],
         updatedAt: new Date().toISOString(),
       };
@@ -510,6 +624,162 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       );
     }
 
+    // --- One-Click Demo Party Seed (strictly local dev / hackathon demo mode only!) ---
+    if (method === 'POST' && path === '/api/demo/seed-event') {
+      if (authMode !== 'local') {
+        throw new HttpError(404, 'Demo seeding is only available in Local Dev Mode.', 'NOT_FOUND');
+      }
+
+      const now = new Date().toISOString();
+      const eventId = `evt_demo_${randomUUID().slice(0, 8)}`;
+      const joinCode = await generateUniqueJoinCode(store);
+      const futureDate = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+      // Seed Nordic demo profiles & wishlists (zero passwords — cannot be signed into)
+      for (const guest of DEMO_GUESTS) {
+        const existingGuest = await store.getUser(guest.userId);
+        if (!existingGuest) {
+          await store.putUser({
+            userId: guest.userId,
+            name: guest.name,
+            email: guest.email,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        await store.putWishlist({
+          userId: guest.userId,
+          preferences: guest.preferences,
+          tags: guest.tags,
+          items: guest.items.map((item) => ({ ...item, createdAt: now })),
+          updatedAt: now,
+        });
+      }
+
+      // Ensure caller has at least a couple of cozy tags if empty so affinity scoring shines
+      const myWishlist = await store.getWishlist(currentUser.userId);
+      if ((myWishlist.tags || []).length === 0) {
+        await store.putWishlist({
+          ...myWishlist,
+          tags: ['coffee', 'cozy', 'books'],
+          updatedAt: now,
+        });
+      }
+
+      const restrictedPairs = [
+        {
+          pairId: `rp_${randomUUID().slice(0, 10)}`,
+          userA: 'usr_demo_astrid',
+          userB: 'usr_demo_bjorn',
+          direction: 'MUTUAL',
+          createdAt: now,
+        },
+        {
+          pairId: `rp_${randomUUID().slice(0, 10)}`,
+          userA: 'usr_demo_freya',
+          userB: 'usr_demo_soren',
+          direction: 'ONE_WAY',
+          createdAt: now,
+        },
+      ];
+
+      const event = {
+        eventId,
+        name: 'Fjord & Pine Gift Swap 2026',
+        description:
+          'Pre-seeded 8-person Nordic winter demo party! Single-cycle loop enabled, 1 mutual + 1 one-way exclusion active, Elf Post note waiting, and your wax-sealed match is ready to break open.',
+        budget: 40,
+        currency: 'USD',
+        exchangeDate: futureDate,
+        joinCode,
+        creatorId: currentUser.userId,
+        status: 'OPEN',
+        requireSingleCycle: true,
+        matchVersion: 0,
+        matchedAt: null,
+        closedAt: null,
+        bigRevealAt: null,
+        lastProof: null,
+        restrictedPairs,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await store.createEventWithParticipant(event, {
+        eventId,
+        userId: currentUser.userId,
+        isParticipating: true,
+        joinedAt: now,
+      });
+
+      for (const guest of DEMO_GUESTS) {
+        await store.putParticipant(eventId, {
+          eventId,
+          userId: guest.userId,
+          isParticipating: true,
+          joinedAt: now,
+        });
+      }
+
+      const allIds = [currentUser.userId, ...DEMO_GUESTS.map((g) => g.userId)];
+      const tagsById = await loadTagsByUserIds(store, allIds);
+      const userMap = await store.getUsersByIds(allIds);
+      const nameById = Object.fromEntries([...userMap.entries()].map(([id, u]) => [id, u.name]));
+
+      const matched = generateMatching(allIds, restrictedPairs, {
+        nameById,
+        tagsById,
+        requireSingleCycle: true,
+      });
+      if (!matched.ok) {
+        throw new HttpError(500, 'Could not seed demo matching.', 'DEMO_SEED_FAILED');
+      }
+
+      const statusPool = ['DELIVERED', 'READY', 'PURCHASED', 'PURCHASED', 'READY', 'NOT_STARTED', 'DELIVERED'];
+      let poolIdx = 0;
+      const assignments = matched.assignments.map((a) => {
+        const isCaller = a.giverId === currentUser.userId;
+        const status = isCaller ? 'NOT_STARTED' : statusPool[poolIdx++ % statusPool.length];
+        return {
+          eventId,
+          giverId: a.giverId,
+          recipientId: a.recipientId,
+          giftStatus: status,
+          revealedAt: isCaller ? null : now,
+          rematchedAt: null,
+          updatedAt: now,
+        };
+      });
+
+      const updatedEvent = {
+        ...event,
+        status: 'MATCHED',
+        matchVersion: 1,
+        matchedAt: now,
+        lastProof: matched.proof,
+        updatedAt: now,
+      };
+
+      await store.replaceAssignmentsAndEvent(updatedEvent, assignments, null, {
+        expectedStatus: 'OPEN',
+        expectedMatchVersion: 0,
+      });
+
+      // Leave one cheerful anonymous Elf Post from the caller's Santa!
+      const mySantaEdge = assignments.find((a) => a.recipientId === currentUser.userId);
+      if (mySantaEdge) {
+        await store.addElfNote(eventId, {
+          noteId: `en_${randomUUID().slice(0, 10)}`,
+          threadGiverId: mySantaEdge.giverId,
+          senderRole: 'SANTA',
+          text: 'Ho ho ho! Quick secret question from your Santa: do you prefer cozy woodland scents or spiced bakery candles? 🌲✨',
+          createdAt: now,
+        });
+      }
+
+      return jsonResponse(201, { event: updatedEvent, proof: matched.proof }, allowedOrigin);
+    }
+
     // --- List / Create Events ---
     if (method === 'GET' && path === '/api/events') {
       const memberships = await store.listEventsForUser(currentUser.userId);
@@ -553,6 +823,7 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       const currency = VALID_CURRENCIES.includes(body.currency) ? body.currency : 'USD';
       const exchangeDate = cleanIsoDate(body.exchangeDate, 'Exchange date');
       const creatorParticipating = body.creatorParticipating !== false;
+      const requireSingleCycle = body.requireSingleCycle === true;
 
       const eventId = `evt_${randomUUID().slice(0, 12)}`;
       const joinCode = await generateUniqueJoinCode(store);
@@ -568,16 +839,18 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         joinCode,
         creatorId: currentUser.userId,
         status: 'OPEN', // OPEN | MATCHED | CLOSED
+        requireSingleCycle,
         matchVersion: 0,
         matchedAt: null,
         closedAt: null,
+        bigRevealAt: null,
+        lastProof: null,
         restrictedPairs: [],
         createdAt: now,
         updatedAt: now,
       };
 
-      await store.putEvent(event);
-      await store.putParticipant(eventId, {
+      await store.createEventWithParticipant(event, {
         eventId,
         userId: currentUser.userId,
         isParticipating: creatorParticipating,
@@ -621,7 +894,7 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         throw new HttpError(409, `This event has reached the maximum of ${MAX_PARTICIPANTS} participants.`, 'EVENT_FULL');
       }
 
-      await store.putParticipant(event.eventId, {
+      await store.joinParticipantIfOpen(event.eventId, {
         eventId: event.eventId,
         userId: currentUser.userId,
         isParticipating: true,
@@ -671,6 +944,17 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
           ? await store.getAssignment(eventId, currentUser.userId)
           : null;
 
+      // Safe count of Elf Post messages (zero sender identity!)
+      let elfPostCounts = { toRecipient: 0, fromSanta: 0 };
+      if (isParticipant && event.status !== 'OPEN') {
+        const mySantaAssignment = internalAssignments.find((a) => a.recipientId === currentUser.userId);
+        const [outNotes, inNotes] = await Promise.all([
+          myAssignment?.revealedAt ? store.listElfNotesForThread(eventId, currentUser.userId) : [],
+          mySantaAssignment ? store.listElfNotesForThread(eventId, mySantaAssignment.giverId) : [],
+        ]);
+        elfPostCounts = { toRecipient: outNotes.length, fromSanta: inNotes.length };
+      }
+
       const publicParticipants = participants.map((p) => {
         const u = userMap.get(p.userId);
         return {
@@ -698,9 +982,12 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
             status: event.status,
             creatorId: event.creatorId,
             creatorName: nameById[event.creatorId] || 'Organizer',
+            requireSingleCycle: Boolean(event.requireSingleCycle),
             matchVersion: event.matchVersion || 0,
             matchedAt: event.matchedAt,
             closedAt: event.closedAt,
+            bigRevealAt: event.bigRevealAt || null,
+            lastProof: event.lastProof || null,
             createdAt: event.createdAt,
             updatedAt: event.updatedAt,
           },
@@ -717,6 +1004,7 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
             rematched: Boolean(myAssignment?.rematchedAt && !myAssignment?.revealedAt),
             giftStatus: myAssignment?.giftStatus || null,
           },
+          elfPostCounts,
           giftProgressSummary,
         },
         allowedOrigin,
@@ -743,9 +1031,13 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         budget: cleanPositiveNumber(body.budget, { field: 'Gift budget', min: 1, max: 100000 }),
         currency: VALID_CURRENCIES.includes(body.currency) ? body.currency : event.currency,
         exchangeDate: cleanIsoDate(body.exchangeDate, 'Exchange date'),
+        requireSingleCycle:
+          body.requireSingleCycle !== undefined
+            ? body.requireSingleCycle === true
+            : Boolean(event.requireSingleCycle),
         updatedAt: new Date().toISOString(),
       };
-      await store.putEvent(updated);
+      await store.putEvent(updated, { expectedUpdatedAt: event.updatedAt });
       return jsonResponse(200, { event: updated }, allowedOrigin);
     }
 
@@ -759,11 +1051,124 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       }
       const now = new Date().toISOString();
       const updated = { ...event, status: 'CLOSED', closedAt: now, updatedAt: now };
-      await store.putEvent(updated);
+      await store.putEvent(updated, { expectedUpdatedAt: event.updatedAt });
       return jsonResponse(200, { event: updated }, allowedOrigin);
     }
 
-    // POST /api/events/:eventId/restrictions (Organizer adds mutual restricted pair before matching)
+    // POST /api/events/:eventId/big-reveal (Organizer triggers post-exchange Big Reveal Ceremony!)
+    if (method === 'POST' && subPath === '/big-reveal') {
+      const { event } = await requireEventAndAccess(store, eventId, currentUser.userId, {
+        requireOrganizer: true,
+      });
+      if (event.status === 'OPEN') {
+        throw new HttpError(409, 'Run matching first before hosting the Big Reveal ceremony.', 'NOT_MATCHED');
+      }
+      const body = parseJsonBody(request.body);
+      if (body.confirm !== true) {
+        throw new HttpError(
+          400,
+          'Explicit confirmation is required to unlock the Big Reveal ceremony for everyone.',
+          'CONFIRMATION_REQUIRED',
+        );
+      }
+      const now = new Date().toISOString();
+      const updated = {
+        ...event,
+        status: 'CLOSED',
+        closedAt: event.closedAt || now,
+        bigRevealAt: event.bigRevealAt || now,
+        updatedAt: now,
+      };
+      await store.putEvent(updated, { expectedUpdatedAt: event.updatedAt });
+      return jsonResponse(200, { event: updated }, allowedOrigin);
+    }
+
+    // GET /api/events/:eventId/big-reveal (Accessible ONLY after organizer closes & unlocks Big Reveal!)
+    if (method === 'GET' && subPath === '/big-reveal') {
+      const { event } = await requireEventAndAccess(store, eventId, currentUser.userId);
+      if (event.status !== 'CLOSED' || !event.bigRevealAt) {
+        throw new HttpError(
+          403,
+          'The Big Reveal ceremony has not been unlocked by the organizer yet.',
+          'BIG_REVEAL_LOCKED',
+        );
+      }
+      const assignments = await store.listAssignmentsInternal(eventId);
+      const allIds = [...new Set(assignments.flatMap((a) => [a.giverId, a.recipientId]))];
+      const [userMap, tagsById] = await Promise.all([
+        store.getUsersByIds(allIds),
+        loadTagsByUserIds(store, allIds),
+      ]);
+      const wishlistsEntries = await Promise.all(
+        allIds.map(async (id) => [id, await store.getWishlist(id)]),
+      );
+      const wishlistsById = Object.fromEntries(wishlistsEntries);
+
+      const chain = assignments.map((a) => ({
+        giverId: a.giverId,
+        giverName: userMap.get(a.giverId)?.name || 'Participant',
+        recipientId: a.recipientId,
+        recipientName: userMap.get(a.recipientId)?.name || 'Participant',
+        giftStatus: a.giftStatus,
+        sharedTags: findSharedTags(tagsById[a.giverId], tagsById[a.recipientId]),
+      }));
+
+      // Build playful superlatives from real event data
+      const superlatives = [];
+      const deliveredOrReady = assignments
+        .filter((a) => a.giftStatus === 'DELIVERED' || a.giftStatus === 'READY')
+        .sort((a, b) => (a.updatedAt || '').localeCompare(b.updatedAt || ''));
+      if (deliveredOrReady.length > 0) {
+        const winner = deliveredOrReady[0];
+        superlatives.push({
+          id: 'speedy-elf',
+          title: 'Speedy Elf Award',
+          winnerName: userMap.get(winner.giverId)?.name || 'Participant',
+          detail: `First to wrap & mark gift ${winner.giftStatus.toLowerCase()}`,
+        });
+      }
+      const bestWishlistId = [...allIds].sort(
+        (a, b) => (wishlistsById[b]?.items?.length || 0) - (wishlistsById[a]?.items?.length || 0),
+      )[0];
+      if (bestWishlistId && (wishlistsById[bestWishlistId]?.items?.length || 0) > 0) {
+        superlatives.push({
+          id: 'best-wishlist',
+          title: 'Golden Letter Writer',
+          winnerName: userMap.get(bestWishlistId)?.name || 'Participant',
+          detail: `${wishlistsById[bestWishlistId].items.length} thoughtful wishlist clue(s) shared`,
+        });
+      }
+      const bestTagEdge = [...chain].sort((a, b) => b.sharedTags.length - a.sharedTags.length)[0];
+      if (bestTagEdge && bestTagEdge.sharedTags.length > 0) {
+        superlatives.push({
+          id: 'vibe-match',
+          title: 'Mind-Reader Match',
+          winnerName: `${bestTagEdge.giverName} → ${bestTagEdge.recipientName}`,
+          detail: `Shared ${bestTagEdge.sharedTags.length} vibe tag(s): ${bestTagEdge.sharedTags.join(', ')}`,
+        });
+      }
+      if (event.lastProof?.singleCycleSatisfied) {
+        superlatives.push({
+          id: 'single-loop',
+          title: 'Unbroken Garland Loop',
+          winnerName: `${chain.length}-Person Chain`,
+          detail: 'One giant circular exchange — zero tiny A↔B swaps!',
+        });
+      }
+
+      return jsonResponse(
+        200,
+        {
+          bigRevealAt: event.bigRevealAt,
+          proof: event.lastProof || null,
+          chain,
+          superlatives,
+        },
+        allowedOrigin,
+      );
+    }
+
+    // POST /api/events/:eventId/restrictions (Organizer adds MUTUAL or ONE_WAY exclusion before matching)
     if (method === 'POST' && subPath === '/restrictions') {
       const { event } = await requireEventAndAccess(store, eventId, currentUser.userId, {
         requireOrganizer: true,
@@ -778,6 +1183,8 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       const body = parseJsonBody(request.body);
       const userA = cleanString(body.userA, { field: 'First participant', required: true, max: 120 });
       const userB = cleanString(body.userB, { field: 'Second participant', required: true, max: 120 });
+      const rawDir = String(body.direction || 'MUTUAL').toUpperCase();
+      const direction = VALID_DIRECTIONS.includes(rawDir) ? rawDir : 'MUTUAL';
       if (userA === userB) {
         throw new HttpError(400, 'Please select two different participants.', 'VALIDATION_ERROR');
       }
@@ -791,9 +1198,13 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       }
 
       const existingPairs = event.restrictedPairs || [];
-      const duplicate = existingPairs.some(
-        (p) => (p.userA === userA && p.userB === userB) || (p.userA === userB && p.userB === userA),
-      );
+      const duplicate = existingPairs.some((p) => {
+        const pDir = String(p.direction || 'MUTUAL').toUpperCase();
+        if (direction === 'ONE_WAY' && pDir === 'ONE_WAY') {
+          return p.userA === userA && p.userB === userB;
+        }
+        return (p.userA === userA && p.userB === userB) || (p.userA === userB && p.userB === userA);
+      });
       if (duplicate) {
         throw new HttpError(409, 'This restricted pair already exists.', 'DUPLICATE_RESTRICTION');
       }
@@ -802,6 +1213,7 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         pairId: `rp_${randomUUID().slice(0, 10)}`,
         userA,
         userB,
+        direction,
         createdAt: new Date().toISOString(),
       };
       const updated = {
@@ -809,7 +1221,7 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         restrictedPairs: [...existingPairs, pair],
         updatedAt: new Date().toISOString(),
       };
-      await store.putEvent(updated);
+      await store.putEvent(updated, { expectedUpdatedAt: event.updatedAt });
 
       const userMap = await store.getUsersByIds([userA, userB]);
       const nameById = Object.fromEntries([...userMap.entries()].map(([id, u]) => [id, u.name]));
@@ -838,11 +1250,14 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       if (nextPairs.length === (event.restrictedPairs || []).length) {
         throw new HttpError(404, 'Restricted pair not found.', 'NOT_FOUND');
       }
-      await store.putEvent({
-        ...event,
-        restrictedPairs: nextPairs,
-        updatedAt: new Date().toISOString(),
-      });
+      await store.putEvent(
+        {
+          ...event,
+          restrictedPairs: nextPairs,
+          updatedAt: new Date().toISOString(),
+        },
+        { expectedUpdatedAt: event.updatedAt },
+      );
       return jsonResponse(200, { ok: true }, allowedOrigin);
     }
 
@@ -864,12 +1279,19 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
 
       const participants = await store.listParticipants(eventId);
       const ids = participants.map((p) => p.userId);
-      const userMap = await store.getUsersByIds(ids);
+      const [userMap, tagsById] = await Promise.all([
+        store.getUsersByIds(ids),
+        loadTagsByUserIds(store, ids),
+      ]);
       const nameById = Object.fromEntries([...userMap.entries()].map(([id, u]) => [id, u.name]));
 
-      const result = generateMatching(ids, event.restrictedPairs || [], { nameById });
+      const result = generateMatching(ids, event.restrictedPairs || [], {
+        nameById,
+        tagsById,
+        requireSingleCycle: Boolean(event.requireSingleCycle),
+      });
       if (!result.ok) {
-        throw new HttpError(422, result.error, result.code);
+        throw new HttpError(422, result.error, result.code, result.diagnostics);
       }
 
       const now = new Date().toISOString();
@@ -887,9 +1309,13 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         status: 'MATCHED',
         matchVersion: (event.matchVersion || 0) + 1,
         matchedAt: now,
+        lastProof: result.proof,
         updatedAt: now,
       };
-      await store.replaceAssignmentsAndEvent(updatedEvent, assignments);
+      await store.replaceAssignmentsAndEvent(updatedEvent, assignments, null, {
+        expectedStatus: 'OPEN',
+        expectedMatchVersion: event.matchVersion || 0,
+      });
 
       return jsonResponse(
         200,
@@ -897,7 +1323,8 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
           ok: true,
           matchedCount: assignments.length,
           matchVersion: updatedEvent.matchVersion,
-          message: `Matched ${assignments.length} participants securely. Assignments remain completely private.`,
+          proof: result.proof,
+          message: `Matched ${assignments.length} participants securely in ${result.proof.solveTimeMs}ms. Assignments remain completely private.`,
         },
         allowedOrigin,
       );
@@ -922,12 +1349,19 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
 
       const participants = await store.listParticipants(eventId);
       const ids = participants.map((p) => p.userId);
-      const userMap = await store.getUsersByIds(ids);
+      const [userMap, tagsById] = await Promise.all([
+        store.getUsersByIds(ids),
+        loadTagsByUserIds(store, ids),
+      ]);
       const nameById = Object.fromEntries([...userMap.entries()].map(([id, u]) => [id, u.name]));
 
-      const result = generateMatching(ids, event.restrictedPairs || [], { nameById });
+      const result = generateMatching(ids, event.restrictedPairs || [], {
+        nameById,
+        tagsById,
+        requireSingleCycle: Boolean(event.requireSingleCycle),
+      });
       if (!result.ok) {
-        throw new HttpError(422, result.error, result.code);
+        throw new HttpError(422, result.error, result.code, result.diagnostics);
       }
 
       const now = new Date().toISOString();
@@ -944,9 +1378,15 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         ...event,
         matchVersion: (event.matchVersion || 0) + 1,
         matchedAt: now,
+        lastProof: result.proof,
         updatedAt: now,
       };
-      await store.replaceAssignmentsAndEvent(updatedEvent, assignments);
+      await store.replaceAssignmentsAndEvent(updatedEvent, assignments, null, {
+        expectedStatus: 'MATCHED',
+        expectedMatchVersion: event.matchVersion || 0,
+      });
+      // Reset old Elf Post threads since pairings changed
+      await store.clearElfNotes(eventId);
 
       return jsonResponse(
         200,
@@ -954,8 +1394,9 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
           ok: true,
           matchedCount: assignments.length,
           matchVersion: updatedEvent.matchVersion,
+          proof: result.proof,
           message:
-            'Matches have been redrawn securely. Everyone will need to reveal their updated Secret Santa match.',
+            'Matches have been redrawn securely. Everyone will need to break their new wax seal.',
         },
         allowedOrigin,
       );
@@ -1005,9 +1446,10 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         );
       }
 
-      const [recipient, recipientWishlist] = await Promise.all([
+      const [recipient, recipientWishlist, myWishlist] = await Promise.all([
         store.getUser(assignment.recipientId),
         store.getWishlist(assignment.recipientId),
+        store.getWishlist(currentUser.userId),
       ]);
 
       return jsonResponse(
@@ -1026,8 +1468,10 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
           },
           recipientWishlist: {
             preferences: recipientWishlist.preferences || '',
+            tags: recipientWishlist.tags || [],
             items: recipientWishlist.items || [],
           },
+          sharedTags: findSharedTags(myWishlist.tags, recipientWishlist.tags),
         },
         allowedOrigin,
       );
@@ -1058,9 +1502,10 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         await store.putAssignment(eventId, updated);
       }
 
-      const [recipient, recipientWishlist] = await Promise.all([
+      const [recipient, recipientWishlist, myWishlist] = await Promise.all([
         store.getUser(updated.recipientId),
         store.getWishlist(updated.recipientId),
+        store.getWishlist(currentUser.userId),
       ]);
 
       return jsonResponse(
@@ -1079,11 +1524,122 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
           },
           recipientWishlist: {
             preferences: recipientWishlist.preferences || '',
+            tags: recipientWishlist.tags || [],
             items: recipientWishlist.items || [],
           },
+          sharedTags: findSharedTags(myWishlist.tags, recipientWishlist.tags),
         },
         allowedOrigin,
       );
+    }
+
+    // --- Anonymous Elf Post (Two-way Q&A; zero identity leakage!) ---
+    if (subPath === '/elf-post') {
+      const { event, isParticipant } = await requireEventAndAccess(
+        store,
+        eventId,
+        currentUser.userId,
+      );
+      if (!isParticipant) {
+        return jsonResponse(
+          200,
+          { toMyRecipient: [], fromMySanta: [], canMessageRecipient: false, canMessageSanta: false },
+          allowedOrigin,
+        );
+      }
+      if (event.status === 'OPEN') {
+        if (method === 'POST') {
+          throw new HttpError(409, 'Elf Post opens after Secret Santa matching is complete.', 'NOT_MATCHED');
+        }
+        return jsonResponse(
+          200,
+          { toMyRecipient: [], fromMySanta: [], canMessageRecipient: false, canMessageSanta: false },
+          allowedOrigin,
+        );
+      }
+
+      const myAssignment = await store.getAssignment(eventId, currentUser.userId);
+      const internalAssignments = await store.listAssignmentsInternal(eventId);
+      const mySantaAssignment = internalAssignments.find((a) => a.recipientId === currentUser.userId);
+
+      if (method === 'GET') {
+        const [outNotes, inNotes] = await Promise.all([
+          myAssignment?.revealedAt ? store.listElfNotesForThread(eventId, currentUser.userId) : [],
+          mySantaAssignment ? store.listElfNotesForThread(eventId, mySantaAssignment.giverId) : [],
+        ]);
+
+        // Privacy guard: NEVER include threadGiverId, giverId, recipientId, or sender name!
+        const sanitize = (notes, myRole) =>
+          notes.map((n) => ({
+            noteId: n.noteId,
+            role: n.senderRole,
+            fromMe: n.senderRole === myRole,
+            text: n.text,
+            createdAt: n.createdAt,
+          }));
+
+        return jsonResponse(
+          200,
+          {
+            toMyRecipient: sanitize(outNotes, 'SANTA'),
+            fromMySanta: sanitize(inNotes, 'RECIPIENT'),
+            canMessageRecipient: Boolean(myAssignment?.revealedAt && event.status === 'MATCHED'),
+            canMessageSanta: Boolean(mySantaAssignment && event.status === 'MATCHED'),
+          },
+          allowedOrigin,
+        );
+      }
+
+      if (method === 'POST') {
+        if (event.status === 'CLOSED') {
+          throw new HttpError(409, 'This event is closed and Elf Post is read-only.', 'EVENT_CLOSED');
+        }
+        const body = parseJsonBody(request.body);
+        const thread = String(body.thread || '');
+        const text = cleanString(body.text, { field: 'Message', min: 1, max: 400, required: true });
+
+        let threadGiverId = null;
+        let senderRole = null;
+
+        if (thread === 'to_recipient') {
+          if (!myAssignment?.revealedAt) {
+            throw new HttpError(409, 'Break the wax seal on your match before sending an Elf Post note.', 'NOT_REVEALED');
+          }
+          threadGiverId = currentUser.userId;
+          senderRole = 'SANTA';
+        } else if (thread === 'from_santa') {
+          if (!mySantaAssignment) {
+            throw new HttpError(404, 'No Secret Santa assignment found for your account.', 'MATCH_NOT_FOUND');
+          }
+          threadGiverId = mySantaAssignment.giverId;
+          senderRole = 'RECIPIENT';
+        } else {
+          throw new HttpError(400, 'Invalid Elf Post thread.', 'VALIDATION_ERROR');
+        }
+
+        const note = {
+          noteId: `en_${randomUUID().slice(0, 10)}`,
+          threadGiverId,
+          senderRole,
+          text,
+          createdAt: new Date().toISOString(),
+        };
+        await store.addElfNote(eventId, note);
+
+        return jsonResponse(
+          201,
+          {
+            note: {
+              noteId: note.noteId,
+              role: note.senderRole,
+              fromMe: true,
+              text: note.text,
+              createdAt: note.createdAt,
+            },
+          },
+          allowedOrigin,
+        );
+      }
     }
 
     // PUT /api/events/:eventId/my-match/gift-status (Giver only!)
@@ -1169,7 +1725,10 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       const participants = await store.listParticipants(eventId);
       const remainingIds = participants.map((p) => p.userId).filter((id) => id !== targetUserId);
       const currentAssignments = await store.listAssignmentsInternal(eventId);
-      const userMap = await store.getUsersByIds(remainingIds);
+      const [userMap, tagsById] = await Promise.all([
+        store.getUsersByIds(remainingIds),
+        loadTagsByUserIds(store, remainingIds),
+      ]);
       const nameById = Object.fromEntries([...userMap.entries()].map(([id, u]) => [id, u.name]));
 
       const plan = planDropoutRematch({
@@ -1178,6 +1737,8 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         droppedUserId: targetUserId,
         restrictedPairs: event.restrictedPairs || [],
         nameById,
+        tagsById,
+        requireSingleCycle: Boolean(event.requireSingleCycle),
       });
 
       // Privacy: NEVER return who is matched with whom in preview response!
@@ -1249,7 +1810,10 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       const remainingIds = participants.map((p) => p.userId).filter((id) => id !== targetUserId);
       const currentAssignments = await store.listAssignmentsInternal(eventId);
       const currentByGiver = new Map(currentAssignments.map((a) => [a.giverId, a]));
-      const userMap = await store.getUsersByIds(remainingIds);
+      const [userMap, tagsById] = await Promise.all([
+        store.getUsersByIds(remainingIds),
+        loadTagsByUserIds(store, remainingIds),
+      ]);
       const nameById = Object.fromEntries([...userMap.entries()].map(([id, u]) => [id, u.name]));
 
       const plan = planDropoutRematch({
@@ -1258,6 +1822,8 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         droppedUserId: targetUserId,
         restrictedPairs: cleanedRestrictions,
         nameById,
+        tagsById,
+        requireSingleCycle: Boolean(event.requireSingleCycle),
       });
 
       if (!plan.canProceed) {
@@ -1298,23 +1864,29 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         ...event,
         restrictedPairs: cleanedRestrictions,
         matchVersion: (event.matchVersion || 1) + 1,
+        lastProof: plan.proof || event.lastProof || null,
         updatedAt: now,
       };
 
       const removeCreatorAsNonParticipant = targetUserId === event.creatorId;
+      // Atomic single transaction: updates META, assignments, and removes or demotes creator participant row!
       await store.replaceAssignmentsAndEvent(
         updatedEvent,
         nextAssignments,
         removeCreatorAsNonParticipant ? null : targetUserId,
+        {
+          expectedStatus: 'MATCHED',
+          expectedMatchVersion: event.matchVersion || 0,
+          demoteCreatorParticipant: removeCreatorAsNonParticipant
+            ? {
+                eventId,
+                userId: targetUserId,
+                isParticipating: false,
+                joinedAt: targetParticipant.joinedAt,
+              }
+            : null,
+        },
       );
-      if (removeCreatorAsNonParticipant) {
-        await store.putParticipant(eventId, {
-          eventId,
-          userId: targetUserId,
-          isParticipating: false,
-          joinedAt: targetParticipant.joinedAt,
-        });
-      }
 
       return jsonResponse(
         200,

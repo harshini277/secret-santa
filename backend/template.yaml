@@ -192,6 +192,7 @@ Resources:
                 - dynamodb:DeleteItem
                 - dynamodb:Query
                 - dynamodb:BatchGetItem
+                - dynamodb:ConditionCheckItem
               Resource:
                 - !GetAtt SecretSantaTable.Arn
                 - !Sub '${SecretSantaTable.Arn}/index/*'

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Gift, LogOut, Menu, X, User } from 'lucide-react';
+import { LogOut, Mail, Menu, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function Navbar() {
@@ -15,93 +15,97 @@ export function Navbar() {
   };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-sm font-medium transition ${
-      isActive ? 'text-[#B91C2C]' : 'text-[#5F5456] hover:text-[#781D2D]'
+    `rounded-full px-3 py-1.5 text-sm font-semibold transition ${
+      isActive
+        ? 'bg-[#0F2E28] text-[#FAF6EC]'
+        : 'text-[#31443F] hover:bg-[#E4D5BA]/45 hover:text-[#0F2E28]'
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E8E1D7]/80 bg-[#FFFFFF]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-18 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-[#0F2E28]/15 bg-[#FAF6EC]/94 backdrop-blur-md">
+      {/* Subtle Nordic airmail postal edge */}
+      <div className="airmail-trim h-1.5 w-full opacity-90" />
+
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           to={user ? '/dashboard' : '/'}
-          className="group flex items-center gap-2.5"
+          className="group flex items-center gap-3"
           onClick={() => setMenuOpen(false)}
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#B91C2C] to-[#781D2D] text-[#EFE2C1] shadow-sm transition group-hover:scale-105">
-            <Gift className="h-5 w-5" strokeWidth={2} />
+          <span className="wax-seal flex h-10 w-10 items-center justify-center text-[#FAF6EC] transition group-hover:-rotate-6">
+            <Mail className="h-4.5 w-4.5" strokeWidth={2.2} />
           </span>
           <span className="flex flex-col leading-none">
-            <span className="font-display text-base font-bold tracking-tight text-[#781D2D] sm:text-[17px]">
-              SECRET SANTA, <span className="text-[#B91C2C]">SORTED</span>
-            </span>
-            {authMode === 'local' && (
-              <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#245B45]">
-                Local Dev Mode
+            <span className="font-display text-base font-extrabold tracking-tight text-[#0F2E28] sm:text-[17px]">
+              Secret Santa,{' '}
+              <span className="font-editorial text-xl font-normal italic text-[#B1202F]">
+                Sorted
               </span>
-            )}
+            </span>
+            <span className="mt-0.5 font-mono text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#50605B]">
+              {authMode === 'local' ? 'LOCAL POST · DEMO MODE' : 'NORTH POLE EXPRESS'}
+            </span>
           </span>
         </Link>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-6 md:flex">
+        <nav className="hidden items-center gap-2 md:flex">
           {!user ? (
             <>
-              <a href="/#home" className="text-sm font-medium text-[#5F5456] transition hover:text-[#781D2D]">
-                Home
-              </a>
               <a
                 href="/#how-it-works"
-                className="text-sm font-medium text-[#5F5456] transition hover:text-[#781D2D]"
+                className="rounded-full px-3 py-1.5 text-sm font-semibold text-[#31443F] transition hover:bg-[#E4D5BA]/45 hover:text-[#0F2E28]"
               >
                 How It Works
               </a>
               <a
                 href="/#features"
-                className="text-sm font-medium text-[#5F5456] transition hover:text-[#781D2D]"
+                className="rounded-full px-3 py-1.5 text-sm font-semibold text-[#31443F] transition hover:bg-[#E4D5BA]/45 hover:text-[#0F2E28]"
               >
-                Features
+                Crafted Features
               </a>
               <Link
                 to="/login"
-                className="text-sm font-semibold text-[#781D2D] transition hover:text-[#B91C2C]"
+                className="ml-2 rounded-full border border-[#0F2E28]/20 px-4 py-2 text-sm font-semibold text-[#0F2E28] transition hover:border-[#0F2E28] hover:bg-white"
               >
-                Login
+                Sign In
               </Link>
               <Link
                 to="/register"
-                className="rounded-full bg-[#B91C2C] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#9F1624] hover:shadow-md"
+                className="rounded-full border border-[#821420] bg-[#B1202F] px-5 py-2 text-sm font-bold text-[#FAF6EC] shadow-[2px_3px_0_#0F2E28] transition hover:-translate-y-0.5 hover:shadow-[3px_4px_0_#0F2E28]"
               >
-                Get Started
+                Open Post Box
               </Link>
             </>
           ) : (
             <>
               <NavLink to="/dashboard" className={navLinkClass}>
-                Dashboard
+                Post Office
               </NavLink>
               <NavLink to="/events/new" className={navLinkClass}>
-                Create Event
+                New Exchange
               </NavLink>
               <NavLink to="/events/join" className={navLinkClass}>
-                Join Event
+                Join Code
               </NavLink>
               <NavLink to="/wishlist" className={navLinkClass}>
-                My Wishlist
+                Wishlist
               </NavLink>
-              <div className="h-5 w-px bg-[#E8E1D7]" />
+              <div className="mx-1.5 h-5 w-px bg-[#0F2E28]/15" />
               <Link
                 to="/profile"
-                className="inline-flex items-center gap-2 rounded-full border border-[#E8E1D7] bg-[#F8F6F3] px-3 py-1.5 text-sm font-medium text-[#1F1A1B] transition hover:border-[#D6B36A]"
+                className="inline-flex items-center gap-2 rounded-full border border-[#0F2E28]/20 bg-[#F5EFE2] px-3 py-1.5 text-xs font-bold text-[#0F2E28] transition hover:border-[#B1202F]"
               >
-                <User className="h-3.5 w-3.5 text-[#781D2D]" />
-                <span className="max-w-[120px] truncate">{user.name}</span>
+                <User className="h-3.5 w-3.5 text-[#B1202F]" />
+                <span className="max-w-[115px] truncate">{user.name}</span>
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-[#5F5456] transition hover:bg-[#B91C2C]/8 hover:text-[#B91C2C]"
+                aria-label="Log out"
+                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#50605B] transition hover:bg-[#B1202F]/10 hover:text-[#B1202F]"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5" />
                 <span>Logout</span>
               </button>
             </>
@@ -113,97 +117,69 @@ export function Navbar() {
           type="button"
           onClick={() => setMenuOpen((o) => !o)}
           aria-label="Toggle navigation menu"
-          className="rounded-xl border border-[#E8E1D7] p-2 text-[#781D2D] md:hidden"
+          className="rounded-xl border border-[#0F2E28]/20 bg-[#F5EFE2] p-2 text-[#0F2E28] md:hidden"
         >
           {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Dropdown */}
       {menuOpen && (
-        <div className="border-t border-[#E8E1D7] bg-white px-4 pb-5 pt-3 md:hidden">
-          <div className="flex flex-col gap-3">
+        <div className="border-t border-[#0F2E28]/12 bg-[#FAF6EC] px-4 py-4 md:hidden">
+          <div className="flex flex-col gap-2">
             {!user ? (
               <>
                 <a
-                  href="/#home"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
-                >
-                  Home
-                </a>
-                <a
                   href="/#how-it-works"
                   onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
+                  className="rounded-xl px-3 py-2 text-sm font-semibold text-[#0F2E28] hover:bg-[#E4D5BA]/40"
                 >
                   How It Works
                 </a>
                 <a
                   href="/#features"
                   onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
+                  className="rounded-xl px-3 py-2 text-sm font-semibold text-[#0F2E28] hover:bg-[#E4D5BA]/40"
                 >
-                  Features
+                  Crafted Features
                 </a>
                 <Link
                   to="/login"
                   onClick={() => setMenuOpen(false)}
-                  className="rounded-xl border border-[#E8E1D7] px-4 py-2.5 text-center text-sm font-semibold text-[#781D2D]"
+                  className="rounded-xl border border-[#0F2E28]/20 px-4 py-2.5 text-center text-sm font-semibold text-[#0F2E28]"
                 >
-                  Login
+                  Sign In
                 </Link>
                 <Link
                   to="/register"
                   onClick={() => setMenuOpen(false)}
-                  className="rounded-full bg-[#B91C2C] px-4 py-2.5 text-center text-sm font-semibold text-white"
+                  className="rounded-xl bg-[#B1202F] px-4 py-2.5 text-center text-sm font-bold text-white shadow-[2px_3px_0_#0F2E28]"
                 >
-                  Get Started
+                  Open Post Box
                 </Link>
               </>
             ) : (
               <>
-                <Link
-                  to="/dashboard"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
-                >
-                  Dashboard
-                </Link>
-                <Link
-                  to="/events/new"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
-                >
-                  Create Event
-                </Link>
-                <Link
-                  to="/events/join"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
-                >
-                  Join Event
-                </Link>
-                <Link
-                  to="/wishlist"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
-                >
-                  My Wishlist
-                </Link>
-                <Link
-                  to="/profile"
-                  onClick={() => setMenuOpen(false)}
-                  className="rounded-xl px-3 py-2 text-sm font-medium text-[#1F1A1B] hover:bg-[#F8F6F3]"
-                >
+                <NavLink to="/dashboard" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+                  Post Office
+                </NavLink>
+                <NavLink to="/events/new" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+                  New Exchange
+                </NavLink>
+                <NavLink to="/events/join" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+                  Join Code
+                </NavLink>
+                <NavLink to="/wishlist" onClick={() => setMenuOpen(false)} className={navLinkClass}>
+                  Wishlist
+                </NavLink>
+                <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={navLinkClass}>
                   Profile ({user.name})
-                </Link>
+                </NavLink>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="mt-1 flex items-center justify-center gap-2 rounded-full border border-[#B91C2C]/30 px-4 py-2.5 text-sm font-semibold text-[#B91C2C]"
+                  className="mt-1 rounded-xl border border-[#B1202F]/30 px-4 py-2 text-sm font-semibold text-[#B1202F]"
                 >
-                  <LogOut className="h-4 w-4" />
                   Logout
                 </button>
               </>
