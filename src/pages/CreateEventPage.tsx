@@ -192,11 +192,11 @@ export function CreateEventPage() {
               <div>
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-[#0F2E28]">
                   <RefreshCw className="h-3.5 w-3.5 text-[#1A483E]" />
-                  Single Giant Loop Guarantee (Hamiltonian Cycle)
+                  One Big Gift Circle
                 </p>
                 <p className="text-xs text-[#50605B]">
-                  Connects everyone into one unbroken gift chain (A → B → C → … → A) so nobody gets
-                  stuck in tiny A ↔ B mini-swaps where matches are easy to guess.
+                  Connects everyone into one joyful chain so no two friends just swap gifts with
+                  each other (and nobody can guess their Santa early).
                 </p>
               </div>
             </label>

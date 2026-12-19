@@ -4,17 +4,18 @@ import { motion } from 'framer-motion';
 import {
   ArrowRight,
   CheckCircle2,
+  Crown,
   EyeOff,
   Gift,
   Heart,
   Loader2,
   Mail,
+  PartyPopper,
   RefreshCw,
   ShieldCheck,
-  Shuffle,
   Sparkles,
-  Tag,
   Ticket,
+  Users,
 } from 'lucide-react';
 import { Snowfall } from '../components/Snowfall';
 import { useAuth } from '../context/AuthContext';
@@ -23,73 +24,64 @@ import { useToast } from '../components/Toast';
 
 const STEPS = [
   {
-    stamp: 'STAMP 01',
+    stamp: 'STEP 01',
     icon: Ticket,
-    title: 'Post an Exchange',
+    title: 'Invite Your Favorite People',
     description:
-      'Pick a budget, date, and optional "Single Giant Loop" rule. Share a crisp postal join code with your crew.',
+      'Set a gift budget and exchange date, then send one cozy invite code to family, friends, or teammates.',
     tilt: '-rotate-1',
   },
   {
-    stamp: 'STAMP 02',
-    icon: Shuffle,
-    title: 'Smart Sorting Engine',
+    stamp: 'STEP 02',
+    icon: Gift,
+    title: 'Break Your Wax Seal',
     description:
-      'MRV backtracking + one-way or mutual exclusions + 2-opt vibe tag matching seals every dispatch with a SHA-256 proof hash.',
+      'When everyone is in, we draw names fairly behind closed doors. Tap your envelope to unwrap your secret match alone.',
     tilt: 'rotate-1',
   },
   {
-    stamp: 'STAMP 03',
-    icon: Mail,
-    title: 'Break Wax & Elf Post',
+    stamp: 'STEP 03',
+    icon: PartyPopper,
+    title: 'Shop, Chat & Big Reveal',
     description:
-      'Tear open your kraft envelope, ask secret questions via anonymous Elf Post, and end with the Big Reveal chain graph!',
+      'Check their wishlist, ask sneaky anonymous questions with Elf Post, and end the party by unveiling the whole gift chain!',
     tilt: '-rotate-[0.6deg]',
   },
 ];
 
-const POSTCARDS = [
+const ORGANIZER_PERKS = [
   {
-    icon: Shuffle,
-    tag: 'ALGORITHM',
-    title: 'Mutual & One-Way Rules',
-    desc: 'Stop couples mutually OR block a single direction (A → B only). Minimal conflict diagnostics tell you the exact rule to relax if trapped.',
-    color: 'bg-[#E6F0F4]',
-  },
-  {
-    icon: ShieldCheck,
-    tag: 'CORRECTNESS',
-    title: 'Atomic Proof Certificate',
-    desc: 'Every draw commits transactionally with optimistic version locks and emits a zero-leak SHA-256 proof hash, cycle count, and solve time.',
-    color: 'bg-[#F5E6BC]/55',
-  },
-  {
-    icon: Tag,
-    tag: 'AFFINITY',
-    title: 'Vibe-Tag 2-Opt Matching',
-    desc: 'Tag your wishlist (#coffee, #books, #plants). Our solver swaps valid edges to boost shared interests without ever breaking restrictions.',
-    color: 'bg-[#FAF6EC]',
-  },
-  {
-    icon: EyeOff,
-    tag: 'PRIVACY',
-    title: 'Wax-Sealed Reveals',
-    desc: 'Not even the organizer can peek at the full list. Your recipient stays sealed server-side until you crack the cranberry wax stamp.',
-    color: 'bg-[#FAF6EC]',
-  },
-  {
-    icon: Mail,
-    tag: 'INTERACTIVE',
-    title: 'Anonymous Elf Post Q&A',
-    desc: 'Send secret size, snack, or color questions right inside the event. Replies strip all sender IDs server-side — pure magic.',
-    color: 'bg-[#E6F0F4]',
+    icon: Users,
+    title: 'Keep Couples & Siblings Apart',
+    desc: 'Set simple “don’t pair” rules — either both ways or just one direction — without ever seeing who ends up together.',
   },
   {
     icon: RefreshCw,
-    tag: 'REPAIR',
-    title: '1/2/3-Edge Dropout Fix',
-    desc: 'If someone drops out mid-December, we patch only the 1–3 broken edges and keep everyone else’s wrapped gifts untouched.',
-    color: 'bg-[#F5E6BC]/55',
+    title: 'No-Drama Last-Minute Dropouts',
+    desc: 'If someone cancels mid-December, we smoothly fix only the affected gifts so nobody else has to return what they bought.',
+  },
+  {
+    icon: PartyPopper,
+    title: 'Host the After-Party Reveal',
+    desc: 'Once presents are unwrapped, flip one switch to unlock the full gift circle and fun holiday awards for everyone.',
+  },
+];
+
+const PARTICIPANT_PERKS = [
+  {
+    icon: EyeOff,
+    title: 'Truly Private Unwrapping',
+    desc: 'Not even the host can peek. Your envelope stays wax-sealed until the exact moment you open it on your screen.',
+  },
+  {
+    icon: Heart,
+    title: 'Wishlists Only Your Santa Sees',
+    desc: 'Share sizes, favorite treats, cozy interests, and links once. Only the person buying your gift gets to read them.',
+  },
+  {
+    icon: Mail,
+    title: 'Secret Elf Post Q&A',
+    desc: 'Need to ask “sweet or salty?” or “M or L?” Send a quick anonymous note right inside the event without blowing your cover.',
   },
 ];
 
@@ -112,10 +104,10 @@ export function LandingPage() {
     setSeedingDemo(true);
     try {
       const res = await api.seedDemoEvent();
-      toast.success('Demo Nordic party ready! Crack your wax seal inside.');
+      toast.success('Your sample holiday party is ready! Break the wax seal inside.');
       navigate(`/events/${res.event.eventId}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not create demo event.');
+      toast.error(err instanceof Error ? err.message : 'Could not open sample party.');
     } finally {
       setSeedingDemo(false);
     }
@@ -123,7 +115,7 @@ export function LandingPage() {
 
   return (
     <div id="home" className="overflow-x-clip">
-      {/* Nordic Night Pine Hero with Layered Snowy Treeline */}
+      {/* Nordic Night Pine Hero */}
       <section className="relative overflow-hidden bg-gradient-to-b from-[#0C2621] via-[#123830] to-[#1A483E] text-[#FAF6EC]">
         <Snowfall variant="dark" density="normal" />
 
@@ -161,22 +153,20 @@ export function LandingPage() {
           >
             <span className="inline-flex items-center gap-2 rounded-full border border-[#E2BE63]/45 bg-[#FAF6EC]/10 px-3.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#F5E6BC]">
               <Sparkles className="h-3.5 w-3.5 text-[#E2BE63]" />
-              Nordic Postal Edition · Zero Spoilers
+              Winter Gift Exchange · Zero Spoilers
             </span>
 
-            <h1 className="mt-5 font-display text-4xl font-extrabold leading-[1.04] tracking-tight sm:text-5xl lg:text-6xl">
-              The Most{' '}
-              <span className="font-editorial text-[1.14em] font-normal italic text-[#E2BE63]">
-                Delightful
+            <h1 className="mt-5 font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+              Gift Exchanges That Feel Like{' '}
+              <span className="font-editorial text-[1.15em] font-normal italic text-[#E2BE63]">
+                Holiday Mail.
               </span>
-              <br />
-              Secret Santa Post Office.
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#E6F0F4]/85 sm:text-lg">
-              Smart constraint matching with single-cycle loops, vibe-tag affinity optimization,
-              wax-seal envelope reveals, anonymous Elf Post Q&amp;A, and a post-exchange Big Reveal
-              ceremony.
+              Plan Secret Santa with zero awkward re-draws, zero peeked spreadsheets, and way more
+              fun — from cracking open your wax-sealed match to sneaky anonymous Elf Post notes and
+              a big reveal after everyone unwraps!
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -185,7 +175,7 @@ export function LandingPage() {
                 className="inline-flex items-center gap-2 rounded-full border-2 border-[#091D19] bg-[#B1202F] px-7 py-3.5 text-sm font-bold text-[#FAF6EC] shadow-[3px_4px_0_#E2BE63] transition hover:-translate-y-0.5 hover:shadow-[4px_6px_0_#E2BE63]"
               >
                 <Gift className="h-4 w-4" />
-                Start an Exchange
+                Plan an Exchange
                 <ArrowRight className="h-4 w-4" />
               </Link>
 
@@ -209,28 +199,28 @@ export function LandingPage() {
                   ) : (
                     <Sparkles className="h-3.5 w-3.5 text-[#E2BE63]" />
                   )}
-                  Try Instant Demo
+                  Try a Sample Party
                 </button>
               )}
             </div>
 
-            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[11px] text-[#E6F0F4]/75">
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[11px] text-[#E6F0F4]/78">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#E2BE63]" />
-                SHA-256 Proof Hash
+                Even Hosts Can’t Peek
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#E2BE63]" />
-                1-Loop Guarantee
+                Wishlists &amp; Elf Post Included
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#E2BE63]" />
-                Atomic Concurrency Locks
+                Takes 60 Seconds
               </span>
             </div>
           </motion.div>
 
-          {/* Interactive Kraft Envelope Showcase */}
+          {/* Kraft Envelope Preview */}
           <motion.div
             initial={{ opacity: 0, rotate: -3, y: 20 }}
             animate={{ opacity: 1, rotate: -1.5, y: 0 }}
@@ -243,12 +233,12 @@ export function LandingPage() {
 
               <div className="mt-2 flex items-start justify-between">
                 <div className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#5B492C]">
-                  AIRMAIL · DEC 2026
+                  WINTER POST · DEC 2026
                   <br />
-                  PRIORITY PARCEL
+                  OPEN ALONE
                 </div>
                 <div className="postmark h-14 w-14 rotate-12 flex-col border-[#B1202F]/65 text-[8px] font-bold text-[#B1202F]">
-                  <span>FJORD</span>
+                  <span>NORTH</span>
                   <span className="text-[10px]">POST</span>
                 </div>
               </div>
@@ -261,16 +251,16 @@ export function LandingPage() {
                   </span>
                 </div>
                 <p className="mt-4 font-display text-xl font-bold text-[#0F2E28]">
-                  Top-Secret Recipient
+                  A Special Surprise Awaits
                 </p>
-                <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#5B492C]">
-                  Single Cycle · Affinity +8 · Proof #9f2a4c
+                <p className="mt-1 text-xs text-[#5B492C]">
+                  Your secret match is tucked safely inside.
                 </p>
               </div>
 
               <div className="rounded-xl border border-dashed border-[#0F2E28]/25 bg-[#FAF6EC]/85 p-3 text-center text-[11px] font-semibold text-[#0F2E28]">
                 <Heart className="mr-1 inline h-3.5 w-3.5 text-[#B1202F]" />
-                “Psst — do you like cardamom coffee or hot cocoa?”
+                “Psst — do you prefer cozy socks or cardamom coffee?”
               </div>
             </div>
           </motion.div>
@@ -305,18 +295,17 @@ export function LandingPage() {
         </svg>
       </section>
 
-      {/* How It Works — Tilted Postage Stamps */}
+      {/* Three Simple Steps */}
       <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#B1202F]">
-            Three Postal Stops
+            Simple &amp; Joyful
           </span>
           <h2 className="mt-2 font-display text-3xl font-extrabold text-[#0F2E28] sm:text-4xl">
-            How the{' '}
+            Ready in{' '}
             <span className="font-editorial text-[1.15em] font-normal italic text-[#B1202F]">
-              Holiday Express
-            </span>{' '}
-            Works
+              Three Festive Steps
+            </span>
           </h2>
         </div>
 
@@ -344,53 +333,101 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Crafted Features — Postcard Wall */}
+      {/* Dual Experience: For Participants & For Organizers */}
       <section id="features" className="border-t border-[#0F2E28]/12 bg-[#E6F0F4]/45 py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#1A483E]">
-                Engineered For Fairness &amp; Joy
-              </span>
-              <h2 className="mt-2 font-display text-3xl font-extrabold text-[#0F2E28] sm:text-4xl">
-                Built Beyond a{' '}
-                <span className="font-editorial text-[1.15em] font-normal italic text-[#B1202F]">
-                  Hat Draw
-                </span>
-              </h2>
-            </div>
-            <Link
-              to={createHref}
-              className="inline-flex items-center gap-1.5 text-sm font-bold text-[#B1202F] hover:underline"
-            >
-              Launch your first exchange
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#1A483E]">
+              Made For The Whole Group
+            </span>
+            <h2 className="mt-2 font-display text-3xl font-extrabold text-[#0F2E28] sm:text-4xl">
+              Pure Fun for{' '}
+              <span className="font-editorial text-[1.15em] font-normal italic text-[#B1202F]">
+                Everyone
+              </span>{' '}
+              at the Party
+            </h2>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {POSTCARDS.map((card) => {
-              const Icon = card.icon;
-              return (
-                <div
-                  key={card.title}
-                  className={`paper-card paper-card-hover flex flex-col justify-between rounded-2xl p-6 ${card.color}`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#0F2E28]/15 bg-white/80 px-2 py-0.5 font-mono text-[9.5px] font-bold tracking-[0.14em] text-[#0F2E28]">
-                        {card.tag}
+          <div className="mt-12 grid gap-8 lg:grid-cols-2">
+            {/* Participants Column */}
+            <div className="paper-card rounded-3xl p-7 sm:p-8">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B1202F]/12 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#B1202F]">
+                <Gift className="h-3.5 w-3.5" />
+                For Participants
+              </span>
+              <h3 className="mt-3 font-display text-2xl font-extrabold text-[#0F2E28]">
+                A Gift Exchange You’ll Actually Love
+              </h3>
+              <ul className="mt-6 space-y-5">
+                {PARTICIPANT_PERKS.map((perk) => {
+                  const Icon = perk.icon;
+                  return (
+                    <li key={perk.title} className="flex items-start gap-3.5">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FAF6EC] border border-[#0F2E28]/15 text-[#B1202F]">
+                        <Icon className="h-4.5 w-4.5" />
                       </span>
-                      <Icon className="h-5 w-5 text-[#B1202F]" />
-                    </div>
-                    <h3 className="mt-4 font-display text-xl font-bold text-[#0F2E28]">
-                      {card.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[#43534E]">{card.desc}</p>
-                  </div>
-                </div>
-              );
-            })}
+                      <div>
+                        <p className="font-bold text-[#0F2E28]">{perk.title}</p>
+                        <p className="mt-0.5 text-sm leading-relaxed text-[#50605B]">{perk.desc}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {/* Organizers Column */}
+            <div className="paper-card rounded-3xl bg-[#F5E6BC]/35 p-7 sm:p-8">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F2E28] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#E2BE63]">
+                <Crown className="h-3.5 w-3.5" />
+                For Organizers
+              </span>
+              <h3 className="mt-3 font-display text-2xl font-extrabold text-[#0F2E28]">
+                Zero Spreadsheets, Zero Stress
+              </h3>
+              <ul className="mt-6 space-y-5">
+                {ORGANIZER_PERKS.map((perk) => {
+                  const Icon = perk.icon;
+                  return (
+                    <li key={perk.title} className="flex items-start gap-3.5">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white border border-[#0F2E28]/15 text-[#1A483E]">
+                        <Icon className="h-4.5 w-4.5" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-[#0F2E28]">{perk.title}</p>
+                        <p className="mt-0.5 text-sm leading-relaxed text-[#50605B]">{perk.desc}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+
+          {/* Gentle CTA Banner to Behind the Scenes page */}
+          <div className="mt-12 flex flex-col items-center justify-between gap-4 rounded-2xl border border-dashed border-[#0F2E28]/25 bg-[#FAF6EC] px-6 py-5 text-center sm:flex-row sm:text-left">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F2E28] text-[#E2BE63]">
+                <ShieldCheck className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-display text-lg font-bold text-[#0F2E28]">
+                  Curious how we keep every draw fair &amp; private?
+                </p>
+                <p className="text-xs text-[#50605B]">
+                  Peek behind the curtain to see how matching rules, dropout fixes, and secret
+                  mailboxes work.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/how-it-works"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#0F2E28] bg-white px-5 py-2.5 text-xs font-extrabold text-[#0F2E28] shadow-[2px_3px_0_#0F2E28] transition hover:-translate-y-0.5"
+            >
+              Behind the Scenes
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </div>
       </section>

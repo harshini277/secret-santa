@@ -67,6 +67,7 @@ export function EventDetailPage() {
   const [bigRevealData, setBigRevealData] = useState<BigRevealResponse | null>(null);
   const [bigRevealConfirmOpen, setBigRevealConfirmOpen] = useState(false);
   const [launchingReveal, setLaunchingReveal] = useState(false);
+  const [showProofDetails, setShowProofDetails] = useState(false);
 
   // Matching / redraw / close states
   const [matching, setMatching] = useState(false);
@@ -682,25 +683,44 @@ export function EventDetailPage() {
                     </button>
                   </div>
 
-                  {/* Proof-of-Validity Certificate Stamp */}
+                  {/* Collapsible Fairness Certificate for curious organizers */}
                   {event.lastProof && (
-                    <div className="rounded-xl border border-dashed border-[#1A483E]/40 bg-[#E6F0F4]/65 p-3.5 font-mono text-[10px] text-[#0F2E28]">
-                      <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
-                        <span className="inline-flex items-center gap-1 text-[#1A483E]">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          VERIFIED · HASH #{event.lastProof.proofHash}
+                    <div className="rounded-xl border border-dashed border-[#1A483E]/35 bg-[#E6F0F4]/55 p-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowProofDetails((v) => !v)}
+                        className="flex w-full items-center justify-between text-xs font-bold text-[#0F2E28]"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#1A483E]" />
+                          All matches verified fair &amp; private
                         </span>
-                        <span>{event.lastProof.algorithm}</span>
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[#50605B]">
-                        <span>Solve: {event.lastProof.solveTimeMs}ms</span>
-                        <span>Steps: {event.lastProof.backtrackSteps}</span>
-                        <span>
-                          Cycles: {event.lastProof.cycleCount} ({event.lastProof.cycleLengths.join('+')})
+                        <span className="font-mono text-[10px] text-[#1A483E] underline">
+                          {showProofDetails ? 'Hide details' : 'View certificate'}
                         </span>
-                        <span>Affinity: +{event.lastProof.affinityScore}</span>
-                        <span>Rules: {event.lastProof.restrictionCount}</span>
-                      </div>
+                      </button>
+                      {showProofDetails && (
+                        <div className="mt-2.5 border-t border-dashed border-[#1A483E]/25 pt-2.5 font-mono text-[10px] text-[#50605B]">
+                          <p className="font-bold text-[#0F2E28]">
+                            HASH #{event.lastProof.proofHash} · {event.lastProof.algorithm}
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                            <span>Solve: {event.lastProof.solveTimeMs}ms</span>
+                            <span>Steps: {event.lastProof.backtrackSteps}</span>
+                            <span>
+                              Loops: {event.lastProof.cycleCount} ({event.lastProof.cycleLengths.join('+')})
+                            </span>
+                            <span>Shared vibes: +{event.lastProof.affinityScore}</span>
+                            <span>Rules: {event.lastProof.restrictionCount}</span>
+                          </div>
+                          <Link
+                            to="/how-it-works"
+                            className="mt-2 inline-block text-[#B1202F] hover:underline"
+                          >
+                            How verification works →
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

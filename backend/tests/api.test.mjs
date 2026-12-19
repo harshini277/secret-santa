@@ -302,6 +302,17 @@ test('anonymous Elf Post Q&A keeps identities hidden and Big Reveal unlocks afte
   assert.equal(reveal.status, 200);
   assert.ok(Array.isArray(reveal.data.recipientWishlist.tags));
 
+  // Verify local demo guest Astrid can sign in to test two-sided flows!
+  const astridLogin = await call('POST', '/api/local-auth/login', {
+    body: { email: 'astrid@nordic-demo.local', password: process.env.LOCAL_DEMO_PASSWORD || 'SnowyDay2026!' },
+  });
+  assert.equal(astridLogin.status, 200);
+  const astridMatch = await call('GET', `/api/events/${eventId}/my-match`, {
+    token: astridLogin.data.token,
+  });
+  assert.equal(astridMatch.status, 200);
+  assert.equal(astridMatch.data.revealed, false);
+
   // Organizer triggers post-exchange Big Reveal Ceremony
   const unlock = await call('POST', `/api/events/${eventId}/big-reveal`, {
     token: alice.token,

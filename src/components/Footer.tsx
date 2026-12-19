@@ -26,13 +26,13 @@ export function Footer() {
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-semibold text-[#E6F0F4]/80">
-          <span className="inline-flex items-center gap-1.5">
+          <Link to="/how-it-works" className="inline-flex items-center gap-1.5 underline-offset-4 hover:text-[#E2BE63] hover:underline">
             <ShieldCheck className="h-3.5 w-3.5 text-[#E2BE63]" />
-            Verified Matching Engine
-          </span>
+            Behind the Scenes
+          </Link>
           <span className="inline-flex items-center gap-1.5">
             <Mail className="h-3.5 w-3.5 text-[#E2BE63]" />
-            Anonymous Elf Post
+            Secret Elf Post
           </span>
           <Link to="/dashboard" className="underline-offset-4 hover:text-[#E2BE63] hover:underline">
             Post Office

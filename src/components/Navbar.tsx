@@ -52,17 +52,14 @@ export function Navbar() {
         <nav className="hidden items-center gap-2 md:flex">
           {!user ? (
             <>
-              <a
-                href="/#how-it-works"
-                className="rounded-full px-3 py-1.5 text-sm font-semibold text-[#31443F] transition hover:bg-[#E4D5BA]/45 hover:text-[#0F2E28]"
-              >
-                How It Works
-              </a>
+              <NavLink to="/how-it-works" className={navLinkClass}>
+                Behind the Scenes
+              </NavLink>
               <a
                 href="/#features"
                 className="rounded-full px-3 py-1.5 text-sm font-semibold text-[#31443F] transition hover:bg-[#E4D5BA]/45 hover:text-[#0F2E28]"
               >
-                Crafted Features
+                Why It’s Fun
               </a>
               <Link
                 to="/login"
@@ -88,8 +85,11 @@ export function Navbar() {
               <NavLink to="/events/join" className={navLinkClass}>
                 Join Code
               </NavLink>
-              <NavLink to="/wishlist" className={navLinkClass}>
+                <NavLink to="/wishlist" className={navLinkClass}>
                 Wishlist
+              </NavLink>
+              <NavLink to="/how-it-works" className={navLinkClass}>
+                Behind the Scenes
               </NavLink>
               <div className="mx-1.5 h-5 w-px bg-[#0F2E28]/15" />
               <Link
@@ -129,19 +129,19 @@ export function Navbar() {
           <div className="flex flex-col gap-2">
             {!user ? (
               <>
-                <a
-                  href="/#how-it-works"
+                <Link
+                  to="/how-it-works"
                   onClick={() => setMenuOpen(false)}
                   className="rounded-xl px-3 py-2 text-sm font-semibold text-[#0F2E28] hover:bg-[#E4D5BA]/40"
                 >
-                  How It Works
-                </a>
+                  Behind the Scenes
+                </Link>
                 <a
                   href="/#features"
                   onClick={() => setMenuOpen(false)}
                   className="rounded-xl px-3 py-2 text-sm font-semibold text-[#0F2E28] hover:bg-[#E4D5BA]/40"
                 >
-                  Crafted Features
+                  Why It’s Fun
                 </a>
                 <Link
                   to="/login"

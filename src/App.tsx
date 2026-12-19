@@ -6,6 +6,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LandingPage } from './pages/LandingPage';
+import { HowItWorksPage } from './pages/HowItWorksPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { CreateEventPage } from './pages/CreateEventPage';
@@ -35,6 +36,7 @@ export function App() {
             <main className="flex-1">
               <Routes>
                 <Route path="/" element={<LandingPage />} />
+                <Route path="/how-it-works" element={<HowItWorksPage />} />
                 <Route path="/login" element={<AuthPage initialView="login" />} />
                 <Route path="/register" element={<AuthPage initialView="register" />} />
                 <Route path="/forgot-password" element={<AuthPage initialView="forgot" />} />

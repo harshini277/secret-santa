@@ -224,7 +224,7 @@ export function WishlistPage() {
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F2E28]">
               <Tag className="h-3.5 w-3.5 text-[#B1202F]" />
-              Vibe Tags (powers smart compatibility matching)
+              Gift Vibes (helps match you with similar tastes)
             </span>
             <span className="font-mono text-[10px] font-bold text-[#50605B]">
               {tags.length}/10 selected

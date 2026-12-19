@@ -635,7 +635,16 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       const joinCode = await generateUniqueJoinCode(store);
       const futureDate = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-      // Seed Nordic demo profiles & wishlists (zero passwords — cannot be signed into)
+      // Seed Nordic demo profiles & wishlists.
+      // The first 4 demo guests also get local-dev-only login records (disabled in Cognito/AWS mode)
+      // so you can test the full two-sided Secret Santa experience in separate browser windows!
+      const demoPass = process.env.LOCAL_DEMO_PASSWORD || 'SnowyDay2026!';
+      const signInEnabledIds = new Set([
+        'usr_demo_astrid',
+        'usr_demo_bjorn',
+        'usr_demo_freya',
+        'usr_demo_soren',
+      ]);
       for (const guest of DEMO_GUESTS) {
         const existingGuest = await store.getUser(guest.userId);
         if (!existingGuest) {
@@ -646,6 +655,19 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
             createdAt: now,
             updatedAt: now,
           });
+        }
+        if (signInEnabledIds.has(guest.userId)) {
+          const existingAuth = await store.getLocalAuthByEmail(guest.email);
+          if (!existingAuth) {
+            await store.putLocalAuth({
+              userId: guest.userId,
+              email: guest.email,
+              name: guest.name,
+              passwordHash: hashLocalPassword(demoPass),
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
         }
         await store.putWishlist({
           userId: guest.userId,
@@ -687,7 +709,7 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
         eventId,
         name: 'Fjord & Pine Gift Swap 2026',
         description:
-          'Pre-seeded 8-person Nordic winter demo party! Single-cycle loop enabled, 1 mutual + 1 one-way exclusion active, Elf Post note waiting, and your wax-sealed match is ready to break open.',
+          'A cozy 8-person winter gift swap ready to explore! Crack open your wax-sealed envelope, chat with your secret Santa in Elf Post, and check out the gift lights.',
         budget: 40,
         currency: 'USD',
         exchangeDate: futureDate,
@@ -738,14 +760,14 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       const statusPool = ['DELIVERED', 'READY', 'PURCHASED', 'PURCHASED', 'READY', 'NOT_STARTED', 'DELIVERED'];
       let poolIdx = 0;
       const assignments = matched.assignments.map((a) => {
-        const isCaller = a.giverId === currentUser.userId;
-        const status = isCaller ? 'NOT_STARTED' : statusPool[poolIdx++ % statusPool.length];
+        const isUnopened = a.giverId === currentUser.userId || a.giverId === 'usr_demo_astrid';
+        const status = isUnopened ? 'NOT_STARTED' : statusPool[poolIdx++ % statusPool.length];
         return {
           eventId,
           giverId: a.giverId,
           recipientId: a.recipientId,
           giftStatus: status,
-          revealedAt: isCaller ? null : now,
+          revealedAt: isUnopened ? null : now,
           rematchedAt: null,
           updatedAt: now,
         };
