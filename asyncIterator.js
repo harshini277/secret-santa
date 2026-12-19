@@ -1,97 +1,67 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _asyncIterator;
-function _asyncIterator(iterable) {
-  var method,
-    async,
-    sync,
-    retry = 2;
-  if (typeof Symbol !== "undefined") {
-    async = Symbol.asyncIterator;
-    sync = Symbol.iterator;
-  }
-  while (retry--) {
-    if (async && (method = iterable[async]) != null) {
-      return method.call(iterable);
-    }
-    if (sync && (method = iterable[sync]) != null) {
-      return new AsyncFromSyncIterator(method.call(iterable));
-    }
-    async = "@@asyncIterator";
-    sync = "@@iterator";
+function _asyncIterator(r) {
+  var t,
+    n,
+    o,
+    e = 2;
+  for ("undefined" != typeof Symbol && (n = Symbol.asyncIterator, o = Symbol.iterator); e--;) {
+    if (n && null != (t = r[n])) return t.call(r);
+    if (o && null != (t = r[o])) return new AsyncFromSyncIterator(t.call(r));
+    n = "@@asyncIterator", o = "@@iterator";
   }
   throw new TypeError("Object is not async iterable");
 }
-function AsyncFromSyncIterator(s) {
-  AsyncFromSyncIterator = function (s) {
-    this.s = s;
-    this.n = s.next;
-  };
-  AsyncFromSyncIterator.prototype = {
+function AsyncFromSyncIterator(r) {
+  function AsyncFromSyncIteratorContinuation(r, t) {
+    if (Object(r) !== r) return Promise.reject(new TypeError(r + " is not an object."));
+    var n,
+      o = r.done,
+      e = r.value;
+    try {
+      n = Promise.resolve(e);
+    } catch (r) {
+      if (t && !o) try {
+        closeSyncIterator(t);
+      } catch (r) {}
+      return Promise.reject(r);
+    }
+    return n.then(function (r) {
+      return {
+        value: r,
+        done: o
+      };
+    }, t && !o ? function (r) {
+      try {
+        closeSyncIterator(t);
+      } catch (r) {}
+      throw r;
+    } : void 0);
+  }
+  function closeSyncIterator(r) {
+    var t = r["return"];
+    null != t && t.call(r);
+  }
+  return AsyncFromSyncIterator = function AsyncFromSyncIterator(r) {
+    this.s = r, this.n = r.next;
+  }, AsyncFromSyncIterator.prototype = {
     s: null,
     n: null,
-    next: function () {
+    next: function next() {
       return AsyncFromSyncIteratorContinuation(this.n.apply(this.s, arguments), this.s);
     },
-    return: function (value) {
-      var ret = this.s["return"];
-      if (ret === undefined) {
-        return Promise.resolve({
-          value: value,
-          done: true
-        });
-      }
-      return AsyncFromSyncIteratorContinuation(ret.apply(this.s, arguments));
+    "return": function _return(r) {
+      var t = this.s["return"];
+      return void 0 === t ? Promise.resolve({
+        value: r,
+        done: !0
+      }) : AsyncFromSyncIteratorContinuation(t.apply(this.s, arguments));
     },
-    throw: function () {
-      var s = this.s;
-      var thr = s["throw"];
-      if (thr === undefined) {
-        return new Promise(function (_, reject) {
-          closeSyncIterator(s);
-          reject(new TypeError("The iterator does not provide a 'throw' method"));
-        });
-      }
-      return AsyncFromSyncIteratorContinuation(thr.apply(s, arguments), s);
+    "throw": function _throw() {
+      var r = this.s,
+        t = r["throw"];
+      return void 0 === t ? new Promise(function (t, n) {
+        closeSyncIterator(r), n(new TypeError("The iterator does not provide a 'throw' method"));
+      }) : AsyncFromSyncIteratorContinuation(t.apply(r, arguments), r);
     }
-  };
-  function AsyncFromSyncIteratorContinuation(r, s) {
-    if (Object(r) !== r) {
-      return Promise.reject(new TypeError(r + " is not an object."));
-    }
-    var done = r.done,
-      value = r.value,
-      p;
-    try {
-      p = Promise.resolve(value);
-    } catch (e) {
-      if (s && !done) {
-        try {
-          closeSyncIterator(s);
-        } catch (_) {}
-      }
-      return Promise.reject(e);
-    }
-    return p.then(function (value) {
-      return {
-        value: value,
-        done: done
-      };
-    }, s && !done ? function (e) {
-      try {
-        closeSyncIterator(s);
-      } catch (_) {}
-      throw e;
-    } : undefined);
-  }
-  function closeSyncIterator(s) {
-    var ret = s["return"];
-    if (ret != null) ret.call(s);
-  }
-  return new AsyncFromSyncIterator(s);
+  }, new AsyncFromSyncIterator(r);
 }
-
-//# sourceMappingURL=asyncIterator.js.map
+export { _asyncIterator as default };

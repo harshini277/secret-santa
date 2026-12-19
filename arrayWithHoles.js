@@ -1,21 +1,5 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _arrayWithHoles;
-function _arrayWithHoles(arr) {
-  var arrayIterator;
-  if (!Array.isArray(arr)) return;
-  if (typeof Symbol !== "undefined") {
-    arrayIterator = arr[Symbol.iterator];
-    if (arrayIterator !== [][Symbol.iterator]) return;
-  }
-  if (!arrayIterator) {
-    arrayIterator = arr["@@iterator"];
-    if (arrayIterator && arrayIterator !== []["@@iterator"]) return;
-  }
-  return arr;
+function _arrayWithHoles(r) {
+  var t;
+  if (Array.isArray(r) && ("undefined" == typeof Symbol || (t = r[Symbol.iterator]) === [][Symbol.iterator]) && (t || !(t = r["@@iterator"]) || t === []["@@iterator"])) return r;
 }
-
-//# sourceMappingURL=arrayWithHoles.js.map
+export { _arrayWithHoles as default };

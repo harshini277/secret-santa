@@ -1,21 +1,12 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = setFunctionName;
-function setFunctionName(fn, name, prefix) {
-  if (typeof name === "symbol") {
-    name = name.description;
-    name = name !== undefined ? "[" + name + "]" : "";
-  }
+import _typeof from "./typeof.js";
+function setFunctionName(e, t, n) {
+  "symbol" == _typeof(t) && (t = void 0 !== (t = t.description) ? "[" + t + "]" : "");
   try {
-    Object.defineProperty(fn, "name", {
-      configurable: true,
-      value: prefix ? prefix + " " + name : name
+    Object.defineProperty(e, "name", {
+      configurable: !0,
+      value: n ? n + " " + t : t
     });
-  } catch (_) {}
-  return fn;
+  } catch (e) {}
+  return e;
 }
-
-//# sourceMappingURL=setFunctionName.js.map
+export { setFunctionName as default };

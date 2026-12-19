@@ -1,11 +1,4 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _callSpread;
-function _callSpread(fn, context, args) {
-  return fn.apply(context, args);
+function _callSpread(a, e, l) {
+  return a.apply(e, l);
 }
-
-//# sourceMappingURL=callSpread.js.map
+export { _callSpread as default };

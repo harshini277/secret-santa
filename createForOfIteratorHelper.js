@@ -1,70 +1,53 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _createForOfIteratorHelper;
-var _unsupportedIterableToArray = require("./unsupportedIterableToArray.js");
-function _createForOfIteratorHelper(o, allowArrayLike) {
-  var it = typeof Symbol !== "undefined" && o[Symbol.iterator] || o["@@iterator"];
-  if (!it) {
-    if (Array.isArray(o) || (it = (0, _unsupportedIterableToArray.default)(o)) || allowArrayLike && o && typeof o.length === "number") {
-      if (it) o = it;
-      var i = 0;
-      var F = function () {};
+import unsupportedIterableToArray from "./unsupportedIterableToArray.js";
+function _createForOfIteratorHelper(r, t) {
+  var e = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+  if (!e) {
+    if (Array.isArray(r) || (e = unsupportedIterableToArray(r)) || t && r && "number" == typeof r.length) {
+      e && (r = e);
+      var _n = 0,
+        F = function F() {};
       return {
         s: F,
-        n: function () {
-          if (i >= o.length) {
-            return {
-              done: true
-            };
-          }
-          return {
-            done: false,
-            value: o[i++]
+        n: function n() {
+          return _n >= r.length ? {
+            done: !0
+          } : {
+            done: !1,
+            value: r[_n++]
           };
         },
-        e: function (e) {
-          throw e;
+        e: function e(r) {
+          throw r;
         },
         f: F
       };
     }
     throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.");
   }
-  var normalCompletion = true,
-    didErr = false,
-    err;
+  var o,
+    a = !0,
+    i = !1;
   return {
-    s: function () {
-      it = it.call(o);
+    s: function s() {
+      e = e.call(r);
     },
-    n: function () {
-      var step = it.next();
-      normalCompletion = step.done;
-      return step;
+    n: function n() {
+      var r = e.next();
+      return a = r.done, r;
     },
-    e: function (e) {
-      didErr = true;
-      err = e;
+    e: function e(r) {
+      i = !0, o = r;
     },
-    f: function () {
+    f: function f() {
       try {
-        if (!normalCompletion) {
-          var result = it["return"];
-          if (result != null) {
-            result = result.call(it);
-            if (Object(result) !== result) {
-              throw TypeError("iterator result is not an object");
-            }
-          }
+        if (!a) {
+          var r = e["return"];
+          if (null != r && (r = r.call(e), Object(r) !== r)) throw TypeError("iterator result is not an object");
         }
       } finally {
-        if (didErr) throw err;
+        if (i) throw o;
       }
     }
   };
 }
-
-//# sourceMappingURL=createForOfIteratorHelper.js.map
+export { _createForOfIteratorHelper as default };

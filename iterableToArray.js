@@ -1,20 +1,9 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _iterableToArray;
-function _iterableToArray(iter) {
-  var iterator = typeof Symbol !== "undefined" && iter[Symbol.iterator] || iter["@@iterator"];
-  if (Array.isArray(iter) && (iterator == null || iterator === (typeof Symbol !== "undefined" && [][Symbol.iterator]) || iterator === []["@@iterator"])) {
-    return iter;
+function _iterableToArray(r) {
+  var e = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"];
+  if (Array.isArray(r) && (null == e || e === ("undefined" != typeof Symbol && [][Symbol.iterator]) || e === []["@@iterator"])) return r;
+  if (null != e) {
+    for (var t, o = [], a = e.call(r); !(t = a.next()).done;) o.push(t.value);
+    return o;
   }
-  if (iterator == null) return;
-  var arr = [];
-  for (var it = iterator.call(iter), step; !(step = it.next()).done;) {
-    arr.push(step.value);
-  }
-  return arr;
 }
-
-//# sourceMappingURL=iterableToArray.js.map
+export { _iterableToArray as default };
