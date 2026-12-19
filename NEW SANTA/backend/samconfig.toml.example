@@ -1,0 +1,11 @@
+# Copy to backend/samconfig.toml or run `sam deploy --guided` inside backend/
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "secret-santa-sorted-prod"
+resolve_s3 = true
+s3_prefix = "secret-santa-sorted-prod"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "StageName=prod AllowedOrigin=https://main.your-amplify-app.amplifyapp.com"

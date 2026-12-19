@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@theme {
+  --color-christmas: #B91C2C;
+  --color-christmas-hover: #9F1624;
+  --color-burgundy: #781D2D;
+  --color-burgundy-deep: #4E111C;
+  --color-snow: #FFFFFF;
+  --color-soft-snow: #F8F6F3;
+  --color-champagne: #D6B36A;
+  --color-champagne-light: #EFE2C1;
+  --color-evergreen: #245B45;
+  --color-evergreen-dark: #1A4332;
+  --color-ink: #1F1A1B;
+  --color-ink-muted: #5F5456;
+  --color-warm-border: #E8E1D7;
+
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-soft-snow);
+    color: var(--color-ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--color-christmas);
+  }
+}
+
+/* Subtle GPU-friendly festive animations */
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes giftPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(14px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes confettiBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(var(--rot));
+  }
+}
+
+@keyframes ribbonPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(214, 179, 106, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(214, 179, 106, 0);
+  }
+}
+
+.animate-twinkle {
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-gift-pop {
+  animation: giftPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-ribbon-pulse {
+  animation: ribbonPulse 2.6s ease-in-out infinite;
+}
+
+.confetti-piece {
+  animation: confettiBurst 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-twinkle,
+  .animate-float-slow,
+  .animate-gift-pop,
+  .animate-ribbon-pulse,
+  .confetti-piece {
+    animation: none !important;
+  }
+}
+
+/* Reusable premium card shadow */
+.festive-card {
+  background: #FFFFFF;
+  border: 1px solid #EAE2D6;
+  box-shadow:
+    0 1px 2px rgba(78, 17, 28, 0.04),
+    0 10px 30px -14px rgba(78, 17, 28, 0.09);
+}
+
+.festive-card-hover {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+}
+
+.festive-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(214, 179, 106, 0.75);
+  box-shadow:
+    0 4px 10px rgba(78, 17, 28, 0.06),
+    0 18px 36px -16px rgba(78, 17, 28, 0.14);
+}
