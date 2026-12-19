@@ -1,25 +1,7 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = toPrimitive;
-function toPrimitive(input, hint) {
-  if (typeof input !== "object" && typeof input !== "function" || !input) {
-    return input;
-  }
-  var call = toPrimitive.call;
-  var method, res;
-  var exotic = typeof Symbol !== "undefined" && (method = input[Symbol.toPrimitive]) != null;
-  for (var remaining = exotic ? 1 : 2; remaining--;) {
-    if (exotic || typeof (method = hint === "string" === !remaining ? input.valueOf : input.toString) === "function") {
-      res = exotic ? call.call(method, input, hint || "default") : call.call(method, input);
-      if (typeof res !== "object" && typeof res !== "function" || !res) {
-        return res;
-      }
-    }
-  }
-  throw new TypeError(exotic ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value");
+import _typeof from "./typeof.js";
+function toPrimitive(t, e) {
+  if ("object" != _typeof(t) && "function" != typeof t || !t) return t;
+  for (var i, o, r = toPrimitive.call, n = "undefined" != typeof Symbol && null != (i = t[Symbol.toPrimitive]), f = n ? 1 : 2; f--;) if ((n || "function" == typeof (i = "string" === e == !f ? t.valueOf : t.toString)) && ("object" != _typeof(o = n ? r.call(i, t, e || "default") : r.call(i, t)) && "function" != typeof o || !o)) return o;
+  throw new TypeError(n ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value");
 }
-
-//# sourceMappingURL=toPrimitive.js.map
+export { toPrimitive as default };

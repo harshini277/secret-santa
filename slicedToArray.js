@@ -1,14 +1,7 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _slicedToArray;
-var _iterableToArrayLimit = require("./iterableToArrayLimit.js");
-var _unsupportedIterableToArray = require("./unsupportedIterableToArray.js");
-var _nonIterableRest = require("./nonIterableRest.js");
-function _slicedToArray(arr, i) {
-  return (0, _iterableToArrayLimit.default)(arr, i) || (0, _unsupportedIterableToArray.default)(arr, i) || (0, _nonIterableRest.default)();
+import iterableToArrayLimit from "./iterableToArrayLimit.js";
+import unsupportedIterableToArray from "./unsupportedIterableToArray.js";
+import nonIterableRest from "./nonIterableRest.js";
+function _slicedToArray(r, e) {
+  return iterableToArrayLimit(r, e) || unsupportedIterableToArray(r, e) || nonIterableRest();
 }
-
-//# sourceMappingURL=slicedToArray.js.map
+export { _slicedToArray as default };

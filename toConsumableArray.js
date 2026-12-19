@@ -1,17 +1,9 @@
-"use strict";
-
-Object.defineProperty(exports, "__esModule", {
-  value: true
-});
-exports.default = _toConsumableArray;
-var _arrayLikeToArray = require("./arrayLikeToArray.js");
-var _iterableToArray = require("./iterableToArray.js");
-var _unsupportedIterableToArray = require("./unsupportedIterableToArray.js");
-var _nonIterableSpread = require("./nonIterableSpread.js");
-function _toConsumableArray(arr) {
-  var result = (0, _iterableToArray.default)(arr);
-  if (result === arr) return (0, _arrayLikeToArray.default)(arr);
-  return result || (0, _unsupportedIterableToArray.default)(arr) || (0, _nonIterableSpread.default)();
+import arrayLikeToArray from "./arrayLikeToArray.js";
+import iterableToArray from "./iterableToArray.js";
+import unsupportedIterableToArray from "./unsupportedIterableToArray.js";
+import nonIterableSpread from "./nonIterableSpread.js";
+function _toConsumableArray(r) {
+  var a = iterableToArray(r);
+  return a === r ? arrayLikeToArray(r) : a || unsupportedIterableToArray(r) || nonIterableSpread();
 }
-
-//# sourceMappingURL=toConsumableArray.js.map
+export { _toConsumableArray as default };
