@@ -1,39 +1,50 @@
 {
-  "name": "@babel/types",
-  "version": "7.29.20",
-  "description": "Babel Types is a Lodash-esque utility library for AST nodes",
-  "author": "The Babel Team (https://babel.dev/team)",
-  "homepage": "https://babel.dev/docs/en/next/babel-types",
-  "bugs": "https://github.com/babel/babel/issues?utf8=%E2%9C%93&q=is%3Aissue+label%3A%22pkg%3A%20types%22+is%3Aopen",
-  "license": "MIT",
-  "publishConfig": {
-    "access": "public"
+  "name": "@smithy/types",
+  "version": "4.21.0",
+  "homepage": "https://github.com/smithy-lang/smithy-typescript/tree/main/packages/types",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "AWS Smithy Team",
+    "email": "",
+    "url": "https://smithy.io"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/babel/babel.git",
-    "directory": "packages/babel-types"
+    "url": "https://github.com/smithy-lang/smithy-typescript.git",
+    "directory": "packages/types"
   },
-  "main": "./lib/index.js",
-  "dependencies": {
-    "@babel/helper-string-parser": "^7.29.20",
-    "@babel/helper-validator-identifier": "^7.29.20"
-  },
-  "devDependencies": {
-    "@babel/generator": "^7.29.20",
-    "@babel/helper-fixtures": "^7.29.18",
-    "@babel/parser": "^7.29.20"
-  },
-  "engines": {
-    "node": ">=6.9.0"
-  },
-  "type": "commonjs",
-  "types": "./lib/index-legacy.d.ts",
+  "files": [
+    "dist-*/**"
+  ],
+  "sideEffects": false,
+  "main": "./dist-cjs/index.js",
+  "module": "./dist-es/index.js",
+  "types": "./dist-types/index.d.ts",
   "typesVersions": {
-    ">=4.1": {
-      "lib/index-legacy.d.ts": [
-        "lib/index.d.ts"
+    "<=4.5": {
+      "dist-types/*": [
+        "dist-types/ts3.4/*"
       ]
     }
+  },
+  "scripts": {
+    "build": "concurrently 'yarn:build:types' 'yarn:build:es:cjs'",
+    "build:es:cjs": "node ../../scripts/compilation/es_cjs.js",
+    "build:types": "premove dist-types && yarn g:tsc -p tsconfig.types.json",
+    "build:types:downlevel": "premove dist-types/ts3.4 && downlevel-dts dist-types dist-types/ts3.4 && node scripts/downlevel",
+    "clean": "premove dist-cjs dist-es dist-types",
+    "extract:docs": "api-extractor run --local",
+    "test": "yarn g:tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "tslib": "^2.6.2"
+  },
+  "devDependencies": {
+    "concurrently": "7.0.0",
+    "downlevel-dts": "0.10.1",
+    "premove": "4.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
