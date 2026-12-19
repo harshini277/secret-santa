@@ -1,4 +1,4 @@
-"""Tests for Lambda API handlers, Cognito JWT authorization, and strict privacy guarantees."""
+"""Tests for Lambda API handlers, Cognito JWT authorization, withdrawal handling, and privacy."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from backend.functions.matching.handlers import (
     get_my_assignment_handler,
     lambda_handler,
 )
-from backend.functions.matching.repository import MatchingRepository
+from backend.functions.matching.repository import DRAW_META_GIVER_ID, MatchingRepository
 from backend.functions.matching.tests.fakes import FakeDynamoDBClient, FakeTable
 
 
@@ -42,6 +42,14 @@ class HandlerAndPrivacyTests(unittest.TestCase):
     def setUp(self) -> None:
         self.participants_table = FakeTable(("event_id", "user_id"))
         self.assignments_table = FakeTable(("event_id", "giver_id"))
+        self.events_table = FakeTable(("event_id",))
+        self.events_table.seed(
+            {
+                "event_id": "evt-holiday",
+                "organizer_id": "user-0",
+                "status": "OPEN",
+            }
+        )
         for i in range(4):
             self.participants_table.seed(
                 {
@@ -56,12 +64,14 @@ class HandlerAndPrivacyTests(unittest.TestCase):
         self.repo = MatchingRepository(
             participants_table=self.participants_table,
             assignments_table=self.assignments_table,
+            events_table=self.events_table,
             dynamodb_client=self.client,
             participants_table_name="Participants",
             assignments_table_name="Assignments",
+            events_table_name="Events",
         )
 
-    def test_unauthenticated_requests_rejected_with_401(self) -> None:
+    def test_unauthenticated_and_reserved_sub_rejected_with_401(self) -> None:
         resp_gen = generate_handler(
             _jwt_event(sub=None, method="POST", path="/events/evt-holiday/generate"),
             repository=self.repo,
@@ -71,7 +81,31 @@ class HandlerAndPrivacyTests(unittest.TestCase):
         resp_get = get_my_assignment_handler(_jwt_event(sub=None), repository=self.repo)
         self.assertEqual(resp_get["statusCode"], 401)
 
+        resp_sentinel = get_my_assignment_handler(
+            _jwt_event(sub=DRAW_META_GIVER_ID), repository=self.repo
+        )
+        self.assertEqual(resp_sentinel["statusCode"], 401)
+
     def test_non_organizer_cannot_generate_draw(self) -> None:
+        resp = generate_handler(
+            _jwt_event(sub="user-1", method="POST", path="/events/evt-holiday/generate"),
+            repository=self.repo,
+        )
+        self.assertEqual(resp["statusCode"], 403)
+        self.assertEqual(json.loads(resp["body"])["error"], "FORBIDDEN_ORGANIZER_ONLY")
+
+    def test_participant_flag_cannot_override_authoritative_event_organizer(self) -> None:
+        # Even if user-1's participant record claims is_organizer=True, Events.organizer_id is user-0.
+        self.participants_table.seed(
+            {
+                "event_id": "evt-holiday",
+                "user_id": "user-1",
+                "display_name": "Spoofed Co-Org",
+                "is_organizer": True,
+                "role": "ORGANIZER",
+                "status": "ACTIVE",
+            }
+        )
         resp = generate_handler(
             _jwt_event(sub="user-1", method="POST", path="/events/evt-holiday/generate"),
             repository=self.repo,
@@ -120,9 +154,45 @@ class HandlerAndPrivacyTests(unittest.TestCase):
 
         self.assertEqual(seen_recipients, {"user-0", "user-1", "user-2", "user-3"})
 
-        # Ensure Assignments table was NEVER scanned or queried for multiple rows
         self.assertEqual(self.assignments_table.scan_count, 0)
         self.assertEqual(self.assignments_table.query_count, 0)
+
+    def test_withdrawn_participant_cannot_retrieve_stale_assignment(self) -> None:
+        generate_handler(
+            _jwt_event(sub="user-0", method="POST", path="/events/evt-holiday/generate"),
+            repository=self.repo,
+        )
+
+        # Confirm user-2 has an assignment before withdrawing
+        before = get_my_assignment_handler(_jwt_event(sub="user-2"), repository=self.repo)
+        self.assertEqual(before["statusCode"], 200)
+        self.assertIsNotNone(json.loads(before["body"])["assignment"])
+
+        # user-2 withdraws/drops out after the draw
+        self.participants_table.seed(
+            {
+                "event_id": "evt-holiday",
+                "user_id": "user-2",
+                "display_name": "Holiday Guest 2",
+                "status": "WITHDRAWN",
+            }
+        )
+
+        # user-2 must no longer retrieve their stale assignment
+        after_withdrawn = get_my_assignment_handler(_jwt_event(sub="user-2"), repository=self.repo)
+        self.assertEqual(after_withdrawn["statusCode"], 403)
+        self.assertEqual(json.loads(after_withdrawn["body"])["error"], "NOT_EVENT_PARTICIPANT")
+
+        # Whoever was assigned TO user-2 must not see user-2 as an active recipient
+        for active_uid in ("user-0", "user-1", "user-3"):
+            rec = self.repo.get_my_assignment("evt-holiday", active_uid)
+            resp = get_my_assignment_handler(_jwt_event(sub=active_uid), repository=self.repo)
+            payload = json.loads(resp["body"])
+            if rec and rec.recipient_id == "user-2":
+                self.assertIsNone(payload["assignment"])
+                self.assertIn("withdrawn", payload["readinessReason"].lower())
+            else:
+                self.assertIsNotNone(payload["assignment"])
 
     def test_spoofed_giver_id_is_never_trusted(self) -> None:
         generate_handler(
@@ -130,7 +200,6 @@ class HandlerAndPrivacyTests(unittest.TestCase):
             repository=self.repo,
         )
 
-        # Authenticated as user-1, attempting to read user-2's assignment via query/body spoofing
         spoofed_event = _jwt_event(
             sub="user-1",
             query={"giver_id": "user-2", "userId": "user-2"},

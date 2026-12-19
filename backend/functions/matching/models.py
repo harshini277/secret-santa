@@ -6,7 +6,16 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
-RESERVED_GIVER_IDS = frozenset({"__DRAW_META__"})
+RESERVED_PREFIX = "__"
+DRAW_META_GIVER_ID = "__DRAW_META__"
+EVENT_META_USER_ID = "__EVENT_META__"
+RESERVED_GIVER_IDS = frozenset({DRAW_META_GIVER_ID, EVENT_META_USER_ID})
+
+
+def is_reserved_id(identifier: str) -> bool:
+    """Return True if an identifier uses the internal sentinel namespace."""
+    stripped = identifier.strip()
+    return stripped in RESERVED_GIVER_IDS or stripped.startswith(RESERVED_PREFIX)
 
 
 class DrawStatus(str, Enum):
@@ -19,7 +28,7 @@ class DrawStatus(str, Enum):
 
 @dataclass(frozen=True)
 class Participant:
-    """Represents an eligible participant in a Secret Santa event."""
+    """Represents a participant in a Secret Santa event."""
 
     user_id: str
     display_name: str
@@ -60,7 +69,13 @@ class MatchingError(Exception):
     status_code: int = 400
     error_code: str = "MATCHING_ERROR"
 
-    def __init__(self, message: str, *, status_code: Optional[int] = None, error_code: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: Optional[int] = None,
+        error_code: Optional[str] = None,
+    ) -> None:
         super().__init__(message)
         if status_code is not None:
             self.status_code = status_code
@@ -83,10 +98,24 @@ class UnauthorizedOrganizerError(MatchingError):
 
 
 class ParticipantNotFoundError(MatchingError):
-    """Raised when the authenticated user does not belong to the event."""
+    """Raised when the authenticated user is not an active participant in the event."""
 
     status_code = 403
     error_code = "NOT_EVENT_PARTICIPANT"
+
+
+class EventNotFoundError(MatchingError):
+    """Raised when the target event does not exist."""
+
+    status_code = 404
+    error_code = "EVENT_NOT_FOUND"
+
+
+class InvalidEventStateError(MatchingError):
+    """Raised when an event is cancelled, closed, or otherwise ineligible for a draw."""
+
+    status_code = 409
+    error_code = "INVALID_EVENT_STATE"
 
 
 class InsufficientParticipantsError(MatchingError):
@@ -97,7 +126,7 @@ class InsufficientParticipantsError(MatchingError):
 
 
 class InvalidParticipantStateError(MatchingError):
-    """Raised when participant data is malformed or contains duplicates."""
+    """Raised when participant data is malformed, reserved, or contains duplicates."""
 
     status_code = 400
     error_code = "INVALID_PARTICIPANTS"

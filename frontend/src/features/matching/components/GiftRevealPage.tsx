@@ -114,8 +114,8 @@ export const GiftRevealPage: React.FC<GiftRevealPageProps> = ({
               Draw Complete
             </h3>
             <p className="mt-3 text-sm text-[#F4EDE0]/80">
-              Secret Santa assignments have been generated for {data.participantCount} active
-              participants. You do not have a personal match assigned for this event.
+              {data.readinessReason ??
+                `Secret Santa assignments have been generated for ${data.participantCount} active participants. You do not have a personal match assigned for this event.`}
             </p>
           </div>
         )}

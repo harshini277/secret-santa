@@ -5,18 +5,26 @@ from __future__ import annotations
 import json
 import os
 from typing import Any, Dict, Mapping, Optional
+from urllib.parse import unquote
 
 from .algorithm import check_matching_feasibility, generate_assignments
 from .auth import extract_authenticated_user_id
 from .models import (
     AlreadyDrawnError,
     DrawStatus,
+    EventNotFoundError,
+    InvalidEventStateError,
     MatchingError,
     ParticipantNotFoundError,
     UnauthorizedOrganizerError,
     ValidationError,
 )
-from .repository import MatchingRepository, build_event_draw_state
+from .repository import (
+    BLOCKED_EVENT_STATUSES,
+    MatchingRepository,
+    RollbackIncompleteError,
+    build_event_draw_state,
+)
 
 _DEFAULT_HEADERS = {
     "Content-Type": "application/json",
@@ -37,7 +45,7 @@ def _extract_event_id(event: Mapping[str, Any]) -> str:
     if isinstance(path_params, Mapping):
         raw_id = path_params.get("eventId") or path_params.get("event_id")
         if isinstance(raw_id, str) and raw_id.strip():
-            return raw_id.strip()
+            return unquote(raw_id.strip())
     raise ValidationError("Path parameter 'eventId' is required.")
 
 
@@ -51,27 +59,45 @@ def _error_response(exc: MatchingError) -> Dict[str, Any]:
     )
 
 
+def _is_authoritative_organizer(
+    caller_user_id: str,
+    authoritative_organizer_id: Optional[str],
+    caller_active_record: Any,
+) -> bool:
+    if authoritative_organizer_id is not None:
+        return caller_user_id == authoritative_organizer_id
+    return caller_active_record is not None and bool(caller_active_record.is_organizer)
+
+
 def generate_matching_for_event(
     event_id: str,
     caller_user_id: str,
     repository: MatchingRepository,
 ) -> Dict[str, Any]:
     """Execute the organizer-only Secret Santa draw and return safe summary metadata."""
-    all_participants, active_participants, restricted_pairs, organizer_id = (
-        repository.load_event_participants(event_id)
-    )
+    ctx = repository.load_event_context(event_id)
 
-    if not all_participants and organizer_id is None:
-        raise ParticipantNotFoundError("Event not found or has no participants.")
+    if not ctx.all_participants and ctx.authoritative_organizer_id is None:
+        raise EventNotFoundError("Event not found or has no participants.")
 
-    caller_record = next((p for p in all_participants if p.user_id == caller_user_id), None)
-    is_organizer = (
-        (organizer_id is not None and caller_user_id == organizer_id)
-        or (caller_record is not None and caller_record.is_organizer)
+    caller_active = next(
+        (p for p in ctx.active_participants if p.user_id == caller_user_id), None
     )
-    if not is_organizer:
+    if not _is_authoritative_organizer(
+        caller_user_id, ctx.authoritative_organizer_id, caller_active
+    ):
         raise UnauthorizedOrganizerError(
             "Only the event organizer can generate Secret Santa assignments."
+        )
+
+    if ctx.event_marked_drawn:
+        raise AlreadyDrawnError(
+            "Secret Santa assignments have already been generated for this event."
+        )
+
+    if ctx.event_status and ctx.event_status in BLOCKED_EVENT_STATUSES:
+        raise InvalidEventStateError(
+            f"Cannot generate assignments for an event with status '{ctx.event_status}'."
         )
 
     existing_meta = repository.get_draw_metadata(event_id)
@@ -87,8 +113,8 @@ def generate_matching_for_event(
 
         assignments = generate_assignments(
             event_id,
-            active_participants,
-            restricted_pairs,
+            ctx.active_participants,
+            ctx.restricted_pairs,
         )
         drawn_at = repository.save_assignments(
             event_id,
@@ -101,9 +127,12 @@ def generate_matching_for_event(
         return {
             "eventId": event_id,
             "status": DrawStatus.DRAWN.value,
-            "participantCount": len(active_participants),
+            "participantCount": len(ctx.active_participants),
             "drawnAt": drawn_at,
         }
+    except RollbackIncompleteError:
+        # Keep the IN_PROGRESS lock in place so dirty partial writes cannot be overwritten silently.
+        raise
     except Exception:
         if lock_acquired:
             repository.release_draw_lock(event_id)
@@ -115,49 +144,72 @@ def get_my_assignment_for_event(
     caller_user_id: str,
     repository: MatchingRepository,
 ) -> Dict[str, Any]:
-    """Return draw readiness and ONLY the authenticated caller's assigned recipient."""
-    all_participants, active_participants, restricted_pairs, organizer_id = (
-        repository.load_event_participants(event_id)
+    """Return draw readiness and ONLY the authenticated active caller's assigned recipient."""
+    ctx = repository.load_event_context(event_id)
+
+    caller_active = next(
+        (p for p in ctx.active_participants if p.user_id == caller_user_id), None
+    )
+    is_organizer = _is_authoritative_organizer(
+        caller_user_id, ctx.authoritative_organizer_id, caller_active
     )
 
-    caller_record = next((p for p in all_participants if p.user_id == caller_user_id), None)
-    is_organizer = (
-        (organizer_id is not None and caller_user_id == organizer_id)
-        or (caller_record is not None and caller_record.is_organizer)
-    )
-    if caller_record is None and not is_organizer:
-        raise ParticipantNotFoundError("You are not a participant in this Secret Santa event.")
+    # Withdrawn/dropped/inactive participants must never retrieve stale assignments.
+    if caller_active is None and not is_organizer:
+        raise ParticipantNotFoundError("You are not an active participant in this Secret Santa event.")
 
     draw_meta = repository.get_draw_metadata(event_id)
     is_feasible, feasibility_reason = check_matching_feasibility(
-        active_participants, restricted_pairs
+        ctx.active_participants, ctx.restricted_pairs
     )
     draw_state = build_event_draw_state(
         event_id,
-        active_participants,
-        restricted_pairs,
+        ctx.active_participants,
         draw_meta,
         is_feasible=is_feasible,
         feasibility_reason=feasibility_reason,
+        event_marked_drawn=ctx.event_marked_drawn,
     )
 
+    if ctx.event_status and ctx.event_status in BLOCKED_EVENT_STATUSES and draw_state.status == DrawStatus.NOT_DRAWN:
+        draw_state = build_event_draw_state(
+            event_id,
+            ctx.active_participants,
+            draw_meta,
+            is_feasible=False,
+            feasibility_reason=f"Event is {ctx.event_status.lower()} and cannot run a draw.",
+            event_marked_drawn=ctx.event_marked_drawn,
+        )
+
     assignment_payload: Optional[Dict[str, Any]] = None
-    if draw_state.status == DrawStatus.DRAWN:
+    readiness_reason = draw_state.readiness_reason
+
+    # Only active participating callers can retrieve a personal assignment; non-participating
+    # organizers or withdrawn participants never receive a stale assignment.
+    if draw_state.status == DrawStatus.DRAWN and caller_active is not None:
         assignment = repository.get_my_assignment(event_id, caller_user_id)
         if assignment is not None:
-            assignment_payload = {
-                "recipientId": assignment.recipient_id,
-                "recipientName": assignment.recipient_name,
-            }
-            if assignment.recipient_email:
-                assignment_payload["recipientEmail"] = assignment.recipient_email
+            active_by_id = {p.user_id: p for p in ctx.active_participants}
+            active_recipient = active_by_id.get(assignment.recipient_id)
+            if active_recipient is not None:
+                assignment_payload = {
+                    "recipientId": active_recipient.user_id,
+                    "recipientName": active_recipient.display_name,
+                }
+                if active_recipient.email:
+                    assignment_payload["recipientEmail"] = active_recipient.email
+            else:
+                readiness_reason = (
+                    "Your previously assigned recipient has withdrawn from this event. "
+                    "Awaiting dropout reassignment."
+                )
 
     return {
         "eventId": event_id,
         "status": draw_state.status.value,
         "participantCount": draw_state.participant_count,
         "isReady": draw_state.is_ready,
-        "readinessReason": draw_state.readiness_reason,
+        "readinessReason": readiness_reason,
         "isOrganizer": is_organizer,
         "drawnAt": draw_state.drawn_at,
         "assignment": assignment_payload,
@@ -249,5 +301,4 @@ def lambda_handler(
     )
 
 
-# Allow overriding table names cleanly from Lambda environment variables
 _ = os.environ.get("PARTICIPANTS_TABLE"), os.environ.get("ASSIGNMENTS_TABLE")

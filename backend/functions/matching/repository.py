@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .models import (
-    RESERVED_GIVER_IDS,
+    DRAW_META_GIVER_ID,
+    EVENT_META_USER_ID,
     AlreadyDrawnError,
     Assignment,
     ConcurrentDrawError,
     DrawStatus,
     EventDrawState,
+    EventNotFoundError,
+    InvalidEventStateError,
+    InvalidParticipantStateError,
+    MatchingError,
     Participant,
     ParticipantNotFoundError,
+    is_reserved_id,
 )
 
 try:
@@ -32,12 +39,37 @@ except ImportError:  # pragma: no cover - allows pure-algorithm tests if boto3 i
             self.operation_name = operation_name
 
 
-DRAW_META_GIVER_ID = "__DRAW_META__"
 ELIGIBLE_STATUSES = frozenset({"ACTIVE", "JOINED", "ACCEPTED", "CONFIRMED"})
+BLOCKED_EVENT_STATUSES = frozenset({"CANCELLED", "CANCELED", "CLOSED", "ARCHIVED", "COMPLETED"})
+DRAWN_EVENT_STATUSES = frozenset({"DRAWN", "MATCHED"})
+DEFAULT_LOCK_TIMEOUT_SECONDS = 120
+
+
+@dataclass(frozen=True)
+class LoadedEventContext:
+    """Authoritative event context loaded from Participants and optional Events metadata."""
+
+    all_participants: List[Participant]
+    active_participants: List[Participant]
+    restricted_pairs: List[Tuple[str, str]]
+    authoritative_organizer_id: Optional[str]
+    event_status: Optional[str]
+    event_marked_drawn: bool
+
+
+class RollbackIncompleteError(MatchingError):
+    """Raised when partial fallback writes could not be fully rolled back."""
+
+    status_code = 500
+    error_code = "ROLLBACK_INCOMPLETE"
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return _utc_now().isoformat()
 
 
 def _extract_restricted_pairs_from_item(item: Mapping[str, Any]) -> List[Tuple[str, str]]:
@@ -104,6 +136,7 @@ class MatchingRepository:
         participants_table_name: Optional[str] = None,
         assignments_table_name: Optional[str] = None,
         events_table_name: Optional[str] = None,
+        lock_timeout_seconds: int = DEFAULT_LOCK_TIMEOUT_SECONDS,
     ) -> None:
         self._participants_table_name = participants_table_name or os.environ.get(
             "PARTICIPANTS_TABLE", "Participants"
@@ -112,6 +145,12 @@ class MatchingRepository:
             "ASSIGNMENTS_TABLE", "Assignments"
         )
         self._events_table_name = events_table_name or os.environ.get("EVENTS_TABLE")
+        self._lock_timeout_seconds = lock_timeout_seconds
+
+        self._participants_pk = os.environ.get("PARTICIPANTS_PK", "event_id")
+        self._participants_sk = os.environ.get("PARTICIPANTS_SK", "user_id")
+        self._assignments_pk = os.environ.get("ASSIGNMENTS_PK", "event_id")
+        self._assignments_sk = os.environ.get("ASSIGNMENTS_SK", "giver_id")
 
         self._participants_table = participants_table
         self._assignments_table = assignments_table
@@ -152,16 +191,43 @@ class MatchingRepository:
             self._dynamodb_client = boto3.client("dynamodb")
         return self._dynamodb_client
 
-    def load_event_participants(
-        self, event_id: str
-    ) -> Tuple[List[Participant], List[Participant], List[Tuple[str, str]], Optional[str]]:
-        """Load all participant records, active eligible participants, restrictions, and organizer_id."""
+    def load_event_context(self, event_id: str) -> LoadedEventContext:
+        """Load event metadata, organizer authority, restrictions, and participants."""
+        authoritative_organizer_id: Optional[str] = None
+        event_status: Optional[str] = None
+        event_marked_drawn = False
+        restricted_pairs: List[Tuple[str, str]] = []
+
+        if self.events_table is not None:
+            event_resp = self.events_table.get_item(Key={"event_id": event_id})
+            event_item = event_resp.get("Item")
+            if not isinstance(event_item, Mapping):
+                raise EventNotFoundError("Event not found.")
+
+            raw_org = event_item.get("organizer_id") or event_item.get("creator_id")
+            if isinstance(raw_org, str) and raw_org.strip():
+                authoritative_organizer_id = raw_org.strip()
+
+            raw_status = event_item.get("status")
+            if isinstance(raw_status, str) and raw_status.strip():
+                event_status = raw_status.strip().upper()
+
+            draw_status_val = str(event_item.get("draw_status") or "").strip().upper()
+            if (
+                event_status in DRAWN_EVENT_STATUSES
+                or draw_status_val in DRAWN_EVENT_STATUSES
+                or bool(event_item.get("is_drawn"))
+            ):
+                event_marked_drawn = True
+
+            restricted_pairs.extend(_extract_restricted_pairs_from_item(event_item))
+
         items: List[Dict[str, Any]] = []
         query_kwargs: Dict[str, Any] = {}
         if Key is not None:
-            query_kwargs["KeyConditionExpression"] = Key("event_id").eq(event_id)
+            query_kwargs["KeyConditionExpression"] = Key(self._participants_pk).eq(event_id)
         else:  # pragma: no cover - fallback only for custom test fakes
-            query_kwargs["KeyConditionExpression"] = {"event_id": event_id}
+            query_kwargs["KeyConditionExpression"] = {self._participants_pk: event_id}
 
         while True:
             response = self.participants_table.query(**query_kwargs)
@@ -171,39 +237,37 @@ class MatchingRepository:
                 break
             query_kwargs["ExclusiveStartKey"] = last_key
 
-        organizer_id: Optional[str] = None
-        restricted_pairs: List[Tuple[str, str]] = []
-
-        # Optional event-level metadata if Events table exists or event meta item is stored.
-        if self.events_table is not None:
-            event_resp = self.events_table.get_item(Key={"event_id": event_id})
-            event_item = event_resp.get("Item")
-            if isinstance(event_item, Mapping):
-                raw_org = event_item.get("organizer_id") or event_item.get("creator_id")
-                if isinstance(raw_org, str) and raw_org.strip():
-                    organizer_id = raw_org.strip()
-                restricted_pairs.extend(_extract_restricted_pairs_from_item(event_item))
-
         all_participants: List[Participant] = []
         active_participants: List[Participant] = []
 
         for item in items:
-            uid = str(item.get("user_id") or item.get("participant_id") or "").strip()
-            if not uid or uid in RESERVED_GIVER_IDS:
-                if uid == "__EVENT_META__":
-                    raw_org = item.get("organizer_id") or item.get("creator_id")
-                    if isinstance(raw_org, str) and raw_org.strip():
-                        organizer_id = organizer_id or raw_org.strip()
-                    restricted_pairs.extend(_extract_restricted_pairs_from_item(item))
+            uid = str(item.get(self._participants_sk) or item.get("participant_id") or "").strip()
+            if not uid:
+                raise InvalidParticipantStateError("Participant record is missing user_id.")
+
+            if uid == EVENT_META_USER_ID:
+                raw_org = item.get("organizer_id") or item.get("creator_id")
+                if authoritative_organizer_id is None and isinstance(raw_org, str) and raw_org.strip():
+                    authoritative_organizer_id = raw_org.strip()
+                if event_status is None and isinstance(item.get("status"), str):
+                    event_status = str(item["status"]).strip().upper()
+                if bool(item.get("is_drawn")) or str(item.get("draw_status") or "").upper() in DRAWN_EVENT_STATUSES:
+                    event_marked_drawn = True
+                restricted_pairs.extend(_extract_restricted_pairs_from_item(item))
                 continue
+
+            if is_reserved_id(uid):
+                raise InvalidParticipantStateError(
+                    f"Participant ID '{uid}' collides with a reserved internal identifier."
+                )
 
             status_raw = str(item.get("status") or "ACTIVE").strip().upper()
             role_raw = str(item.get("role") or "").strip().upper()
-            is_org = bool(item.get("is_organizer")) or role_raw == "ORGANIZER" or (
-                organizer_id is not None and uid == organizer_id
-            )
-            if is_org and organizer_id is None:
-                organizer_id = uid
+
+            if authoritative_organizer_id is not None:
+                is_org = uid == authoritative_organizer_id
+            else:
+                is_org = bool(item.get("is_organizer")) or role_raw == "ORGANIZER"
 
             display_name = str(
                 item.get("display_name") or item.get("name") or item.get("email") or uid
@@ -223,56 +287,59 @@ class MatchingRepository:
             if status_raw in ELIGIBLE_STATUSES:
                 active_participants.append(participant)
 
-        return all_participants, active_participants, restricted_pairs, organizer_id
-
-    def get_participant(self, event_id: str, user_id: str) -> Optional[Participant]:
-        """Look up a single participant record by composite key."""
-        resp = self.participants_table.get_item(
-            Key={"event_id": event_id, "user_id": user_id}
+        return LoadedEventContext(
+            all_participants=all_participants,
+            active_participants=active_participants,
+            restricted_pairs=restricted_pairs,
+            authoritative_organizer_id=authoritative_organizer_id,
+            event_status=event_status,
+            event_marked_drawn=event_marked_drawn,
         )
-        item = resp.get("Item")
-        if not isinstance(item, Mapping):
-            return None
 
-        status_raw = str(item.get("status") or "ACTIVE").strip().upper()
-        role_raw = str(item.get("role") or "").strip().upper()
-        is_org = bool(item.get("is_organizer")) or role_raw == "ORGANIZER"
-        display_name = str(
-            item.get("display_name") or item.get("name") or item.get("email") or user_id
-        ).strip()
-        email_val = item.get("email")
-        email = str(email_val).strip() if isinstance(email_val, str) and email_val.strip() else None
-
-        return Participant(
-            user_id=user_id,
-            display_name=display_name,
-            email=email,
-            is_organizer=is_org,
-            status=status_raw,
-            restricted_with=_extract_participant_restrictions(item),
+    def load_event_participants(
+        self, event_id: str
+    ) -> Tuple[List[Participant], List[Participant], List[Tuple[str, str]], Optional[str]]:
+        """Backward-compatible wrapper returning participant tuple."""
+        ctx = self.load_event_context(event_id)
+        return (
+            ctx.all_participants,
+            ctx.active_participants,
+            ctx.restricted_pairs,
+            ctx.authoritative_organizer_id,
         )
 
     def get_draw_metadata(self, event_id: str) -> Optional[Dict[str, Any]]:
         """Read only the draw metadata sentinel record (never scans or lists assignments)."""
         resp = self.assignments_table.get_item(
-            Key={"event_id": event_id, "giver_id": DRAW_META_GIVER_ID}
+            Key={self._assignments_pk: event_id, self._assignments_sk: DRAW_META_GIVER_ID}
         )
         item = resp.get("Item")
         return dict(item) if isinstance(item, Mapping) else None
 
     def acquire_draw_lock(self, event_id: str, drawn_by: str) -> str:
-        """Atomically acquire an IN_PROGRESS lock in Assignments to prevent concurrent/duplicate draws."""
-        now_iso = _utc_now_iso()
+        """Atomically acquire an IN_PROGRESS lock in Assignments (reclaiming stale crashed locks)."""
+        now = _utc_now()
+        now_iso = now.isoformat()
+        stale_before_iso = (now - timedelta(seconds=self._lock_timeout_seconds)).isoformat()
         try:
             self.assignments_table.put_item(
                 Item={
-                    "event_id": event_id,
-                    "giver_id": DRAW_META_GIVER_ID,
+                    self._assignments_pk: event_id,
+                    self._assignments_sk: DRAW_META_GIVER_ID,
+                    "item_type": "DRAW_META",
                     "status": DrawStatus.IN_PROGRESS.value,
                     "drawn_by": drawn_by,
                     "started_at": now_iso,
                 },
-                ConditionExpression="attribute_not_exists(giver_id)",
+                ConditionExpression=(
+                    f"attribute_not_exists({self._assignments_sk}) "
+                    "OR (#st = :in_progress AND started_at < :stale_before)"
+                ),
+                ExpressionAttributeNames={"#st": "status"},
+                ExpressionAttributeValues={
+                    ":in_progress": DrawStatus.IN_PROGRESS.value,
+                    ":stale_before": stale_before_iso,
+                },
             )
             return now_iso
         except ClientError as exc:
@@ -291,7 +358,7 @@ class MatchingRepository:
         """Release an IN_PROGRESS draw lock after a pre-commit failure (never deletes DRAWN state)."""
         try:
             self.assignments_table.delete_item(
-                Key={"event_id": event_id, "giver_id": DRAW_META_GIVER_ID},
+                Key={self._assignments_pk: event_id, self._assignments_sk: DRAW_META_GIVER_ID},
                 ConditionExpression="#st = :in_progress",
                 ExpressionAttributeNames={"#st": "status"},
                 ExpressionAttributeValues={":in_progress": DrawStatus.IN_PROGRESS.value},
@@ -321,8 +388,9 @@ class MatchingRepository:
         try:
             for assignment in assignments:
                 item: Dict[str, Any] = {
-                    "event_id": event_id,
-                    "giver_id": assignment.giver_id,
+                    self._assignments_pk: event_id,
+                    self._assignments_sk: assignment.giver_id,
+                    "item_type": "ASSIGNMENT",
                     "recipient_id": assignment.recipient_id,
                     "recipient_name": assignment.recipient_name,
                     "created_at": completed_at,
@@ -332,13 +400,13 @@ class MatchingRepository:
 
                 self.assignments_table.put_item(
                     Item=item,
-                    ConditionExpression="attribute_not_exists(giver_id)",
+                    ConditionExpression=f"attribute_not_exists({self._assignments_sk})",
                 )
                 written_givers.append(assignment.giver_id)
 
             self.assignments_table.update_item(
-                Key={"event_id": event_id, "giver_id": DRAW_META_GIVER_ID},
-                UpdateExpression="SET #st = :drawn, drawn_at = :dt, drawn_by = :by, participant_count = :cnt",
+                Key={self._assignments_pk: event_id, self._assignments_sk: DRAW_META_GIVER_ID},
+                UpdateExpression="SET #st = :drawn, drawn_at = :dt, drawn_by = :by, participant_count = :cnt, item_type = :itype",
                 ConditionExpression="#st = :in_progress",
                 ExpressionAttributeNames={"#st": "status"},
                 ExpressionAttributeValues={
@@ -346,17 +414,31 @@ class MatchingRepository:
                     ":dt": completed_at,
                     ":by": drawn_by,
                     ":cnt": len(assignments),
+                    ":itype": "DRAW_META",
                     ":in_progress": DrawStatus.IN_PROGRESS.value,
                 },
             )
-        except Exception:
+        except Exception as write_exc:
+            rollback_errors: List[Exception] = []
             for giver_id in written_givers:
                 try:
                     self.assignments_table.delete_item(
-                        Key={"event_id": event_id, "giver_id": giver_id}
+                        Key={self._assignments_pk: event_id, self._assignments_sk: giver_id},
+                        ConditionExpression="created_at = :dt",
+                        ExpressionAttributeValues={":dt": completed_at},
                     )
-                except Exception:
-                    pass
+                except Exception as del_exc:
+                    rollback_errors.append(del_exc)
+
+            if rollback_errors:
+                raise RollbackIncompleteError(
+                    "Partial assignment write failed and rollback was incomplete."
+                ) from write_exc
+
+            if isinstance(write_exc, ClientError) and _is_conditional_failure(write_exc):
+                raise AlreadyDrawnError(
+                    "Assignments could not be saved because existing or concurrent assignment data conflicted."
+                ) from write_exc
             raise
 
         return completed_at
@@ -375,8 +457,9 @@ class MatchingRepository:
         transact_items: List[Dict[str, Any]] = []
         for assignment in assignments:
             item: Dict[str, Dict[str, str]] = {
-                "event_id": {"S": event_id},
-                "giver_id": {"S": assignment.giver_id},
+                self._assignments_pk: {"S": event_id},
+                self._assignments_sk: {"S": assignment.giver_id},
+                "item_type": {"S": "ASSIGNMENT"},
                 "recipient_id": {"S": assignment.recipient_id},
                 "recipient_name": {"S": assignment.recipient_name},
                 "created_at": {"S": completed_at},
@@ -389,7 +472,7 @@ class MatchingRepository:
                     "Put": {
                         "TableName": self._assignments_table_name,
                         "Item": item,
-                        "ConditionExpression": "attribute_not_exists(giver_id)",
+                        "ConditionExpression": f"attribute_not_exists({self._assignments_sk})",
                     }
                 }
             )
@@ -399,10 +482,10 @@ class MatchingRepository:
                 "Update": {
                     "TableName": self._assignments_table_name,
                     "Key": {
-                        "event_id": {"S": event_id},
-                        "giver_id": {"S": DRAW_META_GIVER_ID},
+                        self._assignments_pk: {"S": event_id},
+                        self._assignments_sk: {"S": DRAW_META_GIVER_ID},
                     },
-                    "UpdateExpression": "SET #st = :drawn, drawn_at = :dt, drawn_by = :by, participant_count = :cnt",
+                    "UpdateExpression": "SET #st = :drawn, drawn_at = :dt, drawn_by = :by, participant_count = :cnt, item_type = :itype",
                     "ConditionExpression": "#st = :in_progress",
                     "ExpressionAttributeNames": {"#st": "status"},
                     "ExpressionAttributeValues": {
@@ -410,6 +493,7 @@ class MatchingRepository:
                         ":dt": {"S": completed_at},
                         ":by": {"S": drawn_by},
                         ":cnt": {"N": str(len(assignments))},
+                        ":itype": {"S": "DRAW_META"},
                         ":in_progress": {"S": DrawStatus.IN_PROGRESS.value},
                     },
                 }
@@ -427,14 +511,16 @@ class MatchingRepository:
 
     def get_my_assignment(self, event_id: str, caller_user_id: str) -> Optional[Assignment]:
         """Fetch ONLY the authenticated caller's single assignment record by exact key lookup."""
-        if not caller_user_id or caller_user_id in RESERVED_GIVER_IDS:
+        if not caller_user_id or is_reserved_id(caller_user_id):
             raise ParticipantNotFoundError("Invalid participant identifier.")
 
         resp = self.assignments_table.get_item(
-            Key={"event_id": event_id, "giver_id": caller_user_id}
+            Key={self._assignments_pk: event_id, self._assignments_sk: caller_user_id}
         )
         item = resp.get("Item")
         if not isinstance(item, Mapping):
+            return None
+        if item.get("item_type") == "DRAW_META" or "recipient_id" not in item:
             return None
 
         return Assignment(
@@ -452,22 +538,22 @@ class MatchingRepository:
 def build_event_draw_state(
     event_id: str,
     active_participants: Sequence[Participant],
-    restricted_pairs: Sequence[Tuple[str, str]],
     draw_meta: Optional[Mapping[str, Any]],
     *,
     is_feasible: bool,
     feasibility_reason: Optional[str],
+    event_marked_drawn: bool = False,
 ) -> EventDrawState:
     """Build safe draw readiness/status metadata without leaking assignment details."""
-    if draw_meta and draw_meta.get("status") == DrawStatus.DRAWN.value:
+    if (draw_meta and draw_meta.get("status") == DrawStatus.DRAWN.value) or event_marked_drawn:
         return EventDrawState(
             event_id=event_id,
             status=DrawStatus.DRAWN,
             participant_count=len(active_participants),
             is_ready=True,
             readiness_reason=None,
-            drawn_at=str(draw_meta.get("drawn_at")) if draw_meta.get("drawn_at") else None,
-            drawn_by=str(draw_meta.get("drawn_by")) if draw_meta.get("drawn_by") else None,
+            drawn_at=str(draw_meta.get("drawn_at")) if draw_meta and draw_meta.get("drawn_at") else None,
+            drawn_by=str(draw_meta.get("drawn_by")) if draw_meta and draw_meta.get("drawn_by") else None,
         )
 
     if draw_meta and draw_meta.get("status") == DrawStatus.IN_PROGRESS.value:

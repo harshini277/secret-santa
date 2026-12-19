@@ -21,6 +21,9 @@ class FakeTable:
         self.lock = threading.RLock()
         self.scan_count = 0
         self.query_count = 0
+        self.fail_put_after: Optional[int] = None
+        self.fail_delete_once = False
+        self._put_calls = 0
 
     def _key_tuple(self, key: Mapping[str, Any]) -> tuple[str, ...]:
         return tuple(str(key[k]) for k in self.key_names)
@@ -40,15 +43,14 @@ class FakeTable:
             expr = kwargs.get("KeyConditionExpression")
             event_id: Optional[str] = None
             if isinstance(expr, dict):
-                event_id = expr.get("event_id")
+                event_id = next(iter(expr.values()), None)
             elif expr is not None and hasattr(expr, "_values"):
-                # boto3 Key("event_id").eq(value)
                 event_id = expr._values[1]  # type: ignore[index]
 
             matched = [
                 dict(item)
                 for item in self.items.values()
-                if event_id is None or item.get("event_id") == event_id
+                if event_id is None or item.get(self.key_names[0]) == event_id
             ]
             return {"Items": matched}
 
@@ -59,10 +61,22 @@ class FakeTable:
 
     def put_item(self, Item: Mapping[str, Any], **kwargs: Any) -> Dict[str, Any]:
         condition = kwargs.get("ConditionExpression", "")
+        values = kwargs.get("ExpressionAttributeValues", {})
         with self.lock:
+            self._put_calls += 1
+            if self.fail_put_after is not None and self._put_calls > self.fail_put_after:
+                raise RuntimeError("Simulated DynamoDB write failure")
+
             kt = self._key_tuple(Item)
-            if "attribute_not_exists" in condition and kt in self.items:
-                raise _conditional_error("ConditionalCheckFailedException")
+            existing = self.items.get(kt)
+            if "attribute_not_exists" in condition and existing is not None:
+                allow_stale = (
+                    "started_at < :stale_before" in condition
+                    and existing.get("status") == values.get(":in_progress")
+                    and str(existing.get("started_at", "")) < str(values.get(":stale_before", ""))
+                )
+                if not allow_stale:
+                    raise _conditional_error("ConditionalCheckFailedException")
             self.items[kt] = dict(Item)
             return {}
 
@@ -84,6 +98,8 @@ class FakeTable:
                 existing["drawn_by"] = values[":by"]
             if ":cnt" in values:
                 existing["participant_count"] = values[":cnt"]
+            if ":itype" in values:
+                existing["item_type"] = values[":itype"]
             self.items[kt] = existing
             return {}
 
@@ -91,10 +107,17 @@ class FakeTable:
         condition = kwargs.get("ConditionExpression", "")
         values = kwargs.get("ExpressionAttributeValues", {})
         with self.lock:
+            if self.fail_delete_once:
+                self.fail_delete_once = False
+                raise RuntimeError("Simulated rollback delete failure")
+
             kt = self._key_tuple(Key)
             existing = self.items.get(kt)
             if "#st = :in_progress" in condition:
                 if not existing or existing.get("status") != values.get(":in_progress"):
+                    raise _conditional_error("ConditionalCheckFailedException")
+            if "created_at = :dt" in condition:
+                if not existing or existing.get("created_at") != values.get(":dt"):
                     raise _conditional_error("ConditionalCheckFailedException")
             self.items.pop(kt, None)
             return {}
@@ -166,6 +189,8 @@ class FakeDynamoDBClient:
                     existing["drawn_at"] = vals[":dt"]
                     existing["drawn_by"] = vals[":by"]
                     existing["participant_count"] = vals[":cnt"]
+                    if ":itype" in vals:
+                        existing["item_type"] = vals[":itype"]
                     table.items[kt] = existing
 
             return {}
