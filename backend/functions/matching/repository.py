@@ -14,20 +14,34 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .models import (
-    DRAW_META_GIVER_ID,
-    EVENT_META_USER_ID,
     AlreadyDrawnError,
     Assignment,
     ConcurrentDrawError,
     DrawStatus,
     EventDrawState,
-    EventNotFoundError,
     InvalidParticipantStateError,
     MatchingError,
     Participant,
     ParticipantNotFoundError,
-    is_reserved_id,
 )
+
+DRAW_META_GIVER_ID = "__DRAW_META__"
+EVENT_META_USER_ID = "__EVENT_META__"
+RESERVED_PREFIX = "__"
+RESERVED_SENTINEL_IDS = frozenset({DRAW_META_GIVER_ID, EVENT_META_USER_ID})
+
+
+def is_reserved_id(identifier: str) -> bool:
+    """Return True if an identifier uses the internal sentinel namespace."""
+    stripped = identifier.strip()
+    return stripped in RESERVED_SENTINEL_IDS or stripped.startswith(RESERVED_PREFIX)
+
+
+class EventNotFoundError(MatchingError):
+    """Raised when the target event does not exist."""
+
+    status_code = 404
+    error_code = "EVENT_NOT_FOUND"
 
 try:
     import boto3
@@ -987,25 +1001,31 @@ class MatchingRepository:
 def build_event_draw_state(
     event_id: str,
     active_participants: Sequence[Participant],
-    draw_meta: Optional[Mapping[str, Any]],
+    restricted_pairs_or_draw_meta: Any = None,
+    draw_meta: Optional[Mapping[str, Any]] = None,
     *,
     is_feasible: bool,
     feasibility_reason: Optional[str],
     event_marked_drawn: bool = False,
 ) -> EventDrawState:
     """Build safe draw readiness/status metadata without leaking assignment details."""
-    if (draw_meta and draw_meta.get("status") == DrawStatus.DRAWN.value) or event_marked_drawn:
+    resolved_meta = (
+        restricted_pairs_or_draw_meta
+        if draw_meta is None and (restricted_pairs_or_draw_meta is None or isinstance(restricted_pairs_or_draw_meta, Mapping))
+        else draw_meta
+    )
+    if (resolved_meta and resolved_meta.get("status") == DrawStatus.DRAWN.value) or event_marked_drawn:
         return EventDrawState(
             event_id=event_id,
             status=DrawStatus.DRAWN,
             participant_count=len(active_participants),
             is_ready=True,
             readiness_reason=None,
-            drawn_at=str(draw_meta.get("drawn_at")) if draw_meta and draw_meta.get("drawn_at") else None,
-            drawn_by=str(draw_meta.get("drawn_by")) if draw_meta and draw_meta.get("drawn_by") else None,
+            drawn_at=str(resolved_meta.get("drawn_at")) if resolved_meta and resolved_meta.get("drawn_at") else None,
+            drawn_by=str(resolved_meta.get("drawn_by")) if resolved_meta and resolved_meta.get("drawn_by") else None,
         )
 
-    if draw_meta and draw_meta.get("status") == DrawStatus.IN_PROGRESS.value:
+    if resolved_meta and resolved_meta.get("status") == DrawStatus.IN_PROGRESS.value:
         return EventDrawState(
             event_id=event_id,
             status=DrawStatus.IN_PROGRESS,

@@ -59,13 +59,15 @@ describe("createMatchingApi", () => {
   });
 
   it("surfaces backend domain errors on generateAssignments", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          error: "IMPOSSIBLE_MATCHING",
-          message: "Restricted pairs prevent a valid draw.",
-        }),
-        { status: 422 },
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            error: "IMPOSSIBLE_MATCHING",
+            message: "Restricted pairs prevent a valid draw.",
+          }),
+          { status: 422 },
+        ),
       ),
     );
 
