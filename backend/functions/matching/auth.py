@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from .models import AuthenticationError, is_reserved_id
+from .models import AuthenticationError
 
 
 def extract_authenticated_user_id(event: Mapping[str, Any]) -> str:
     """Extract the verified Cognito subject (`sub`) from an API Gateway authorizer context.
 
     Never reads or trusts `giver_id` or `user_id` from request bodies, headers,
-    or query string parameters. Rejects reserved internal sentinel identifiers.
+    or query string parameters.
     """
     request_context = event.get("requestContext")
     if not isinstance(request_context, Mapping):
@@ -38,8 +38,4 @@ def extract_authenticated_user_id(event: Mapping[str, Any]) -> str:
     if not isinstance(sub, str) or not sub.strip():
         raise AuthenticationError("Verified JWT claim 'sub' is missing.")
 
-    cleaned = sub.strip()
-    if is_reserved_id(cleaned):
-        raise AuthenticationError("Authenticated subject uses a reserved identifier.")
-
-    return cleaned
+    return sub.strip()
