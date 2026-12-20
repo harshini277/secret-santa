@@ -1,78 +1,131 @@
-# SECRET SANTA, SORTED 🎅
+# Secret Santa, Sorted
 
-A complete, AWS-ready Christmas Secret Santa web application built for private, fair, and magical gift exchanges.
+> **Gift exchanges that feel like holiday mail — fair, private, and effortlessly fun.**
 
-> **Status:** Complete MVP verified locally (frontend build + automated matching/API tests). **AWS resources have not been deployed yet** — follow the deployment order below once your AWS account is configured.
+**Secret Santa, Sorted** is a full-stack, serverless Christmas Secret Santa web application designed in a warm **Nordic Postal / paper-craft** aesthetic. It replaces messy spreadsheets and accidental spoilers with smart constraint matching, wax-sealed private reveals, anonymous two-way Elf Post messaging, graceful mid-season dropout repair, and an interactive post-exchange Big Reveal ceremony.
+
+- **Live App:** https://secret-santa-ganybc.amplify.app
+- **Repository:** https://github.com/harshini277/secret-santa
 
 ---
 
-## Key Features
+## Features
 
-- **Festive Christmas UI:** Responsive design featuring a warm winter palette (Christmas Red `#B91C2C`, Deep Burgundy `#781D2D`, Snow White `#FFFFFF`, Soft Snow `#F8F6F3`, Champagne Gold `#D6B36A`, Evergreen `#245B45`), subtle GPU-friendly canvas snowfall, custom SVG gift illustration, and `Fraunces` + `Plus Jakarta Sans` typography.
-- **Secure Authentication:** Real **Amazon Cognito** integration via AWS SDK v3 (`USER_PASSWORD_AUTH`, registration, email confirmation, forgot/reset password, token refresh, logout). Includes a clearly labeled **Local Development Mode** (`AUTH_MODE=local`) using salted `scrypt` password hashes for offline testing without AWS credentials — never pretended to be AWS Cognito, and refused inside AWS Lambda.
-- **Event Management:** Create events with budget, currency, exchange date, and optional organizer participation. Generate unique 8-character join codes (`ABCD-2345`), join by code, edit settings before matching, and close finished events.
-- **Smart Secret Santa Matching:** Randomized MRV backtracking with forward checking and full invariant validation guarantees every participant gives once, receives once, never draws themselves, and respects mutual restricted pairs. Reports clear errors when valid matching is impossible.
-- **Sealed Private Match Reveal:** Animated gift-unwrapping reveal (`"Reveal My Secret Santa Match"`). Recipient identity and wishlist are omitted from API responses and browser state until the caller explicitly clicks reveal. **Even the organizer cannot view everyone's assignments.**
-- **Private Wishlists:** Personal gift preferences and wishlist CRUD (add, edit, delete, priority, safe `https://` links). Viewable only by your assigned Secret Santa.
-- **Dropout & Partial Rematching:** Organizer-confirmed participant removal with a privacy-safe preview. Preserves unaffected assignments via 1-edge, 2-edge, or 3-edge swap repairs whenever possible; otherwise requests explicit confirmation for a full rematch.
-- **Anonymous Gift Tracking:** Giver-only progress steps (`Not Started` -> `Gift Purchased` -> `Gift Ready` -> `Gift Delivered`). Other participants see only aggregate totals — never who their Santa is.
-- **Real Backend Dashboard:** Live stats for events created, joined, upcoming exchanges, pending actions, and personal wishlist readiness.
+### For Participants
+- **Wax-Seal Envelope Reveals:** Recipients stay hidden server-side until you physically break your embossed cranberry wax seal — featuring spring-animated envelope opening, confetti burst, and an optional chime.
+- **Private Wishlists & Gift Vibes:** Share sizes, preferences, prioritized gift ideas, safe `http://`/`https://` links, and **Gift Vibes** tags (`#coffee`, `#books`, `#cozy`, etc.) visible *only* to your assigned Secret Santa.
+- **Anonymous Elf Post (Two-Way Q&A):** Ask your match sneaky questions (*"M or L?"*, *"sweet or salty?"*) or reply to your Santa with all sender IDs and names stripped server-side.
+- **Parcel Tracking & Party Gift Lights:** Track your gift (`Not Started` → `Purchased` → `Ready` → `Delivered`) while everyone sees only a glowing aggregate string of holiday lights — zero spoilers.
+- **Request to Leave:** Send a private withdrawal request (with an optional note) directly to the organizer, or cancel it anytime before approval.
+
+### For Organizers
+- **Fast Event Setup:** Set budgets, currencies (`USD`, `EUR`, `GBP`, `INR`, `CAD`, `AUD`), exchange dates, optional host participation, and share an 8-character join code (`ABCD-2345`).
+- **Mutual & One-Way Exclusions:** Prevent couples/siblings from drawing each other (`A ↔ B`) or block a single direction (`A → B` only).
+- **One Big Gift Circle (Optional):** Guarantee a single unbroken gift loop (`A → B → C → … → A`) with zero tiny `A ↔ B` mini-swaps.
+- **No-Drama Dropout Repair:** Preview the safest removal plan privately; the engine performs **1-, 2-, or 3-edge partial repair** to keep unaffected gifts untouched whenever possible.
+- **Host Privacy by Design:** Even organizers cannot view the full assignment list during an active exchange — only a collapsible **Fairness Certificate** (SHA-256 commitment hash, solve time, loop count, and shared-vibe score).
+- **Post-Exchange Big Reveal Ceremony:** Unlock an interactive circular **SVG gift-chain graph** showing who gifted whom alongside **holiday superlatives** (*Speedy Elf*, *Golden Letter Writer*, *Mind-Reader Match*, *Unbroken Garland Loop*).
+
+### Behind the Scenes (`/how-it-works`)
+- **MRV backtracking + forward checking** matching solver
+- **Hamiltonian cycle** search with Warnsdorff-style pruning
+- **2-opt affinity optimization** over shared wishlist vibe tags
+- **Minimal conflict diagnostics** suggesting the exact rule to relax when infeasible
+- **Atomic transactions & optimistic locking** (`matchVersion` / `status` / `updatedAt` checks returning `409 Conflict` on concurrent writes)
+
+---
+
+## Tech Stack & AWS Architecture
+
+```text
+Users' Browsers
+      │
+      ▼
+AWS Amplify Gen 3  (React 18 · TypeScript · Vite 6 · Tailwind v4 · Framer Motion)
+   ├── Sign-up / Login / Reset ──► Amazon Cognito (User Pool + App Client)
+   └── REST API (Bearer JWT)   ──► Amazon API Gateway HTTP API v2 (JWT Authorizer)
+                                          │
+                                          ▼
+                                     AWS Lambda (Node.js 22, arm64)
+                                     [aws-jwt-verify · AWS SDK v3]
+                                          │
+                                          ▼
+                                   Amazon DynamoDB (Single-Table)
+                                   [secret-santa-sorted-prod · PITR · SSE]
+```
+
+### AWS Services Used
+- **AWS Amplify Gen 3:** Hosts the Vite SPA with GitHub CI/CD and `amplify.jsonc` `"spa_fallback": "/index.html"` routing.
+- **Amazon Cognito:** Manages sign-up, email verification, password policies, password reset, and JWT tokens (zero passwords stored in DynamoDB).
+- **Amazon API Gateway (HTTP API v2):** Routes `/api/{proxy+}` with CORS locked to the Amplify domain and a native `CognitoAuthorizer`.
+- **AWS Lambda (Node.js 22, arm64):** Executes API routing, matching, privacy filtering, Elf Post anonymization, and dropout repair.
+- **Amazon DynamoDB:** On-demand single-table design with encryption at rest, Point-in-Time Recovery (PITR), `GSI1` (join-code lookup), `GSI2` (user memberships), and `TransactWriteItems` / `ConditionCheck` optimistic concurrency locks.
+- **AWS IAM:** Least-privilege policy scoped strictly to the DynamoDB table and its indexes (`GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `Query`, `BatchGetItem`, `ConditionCheckItem`).
+- **AWS CloudFormation & AWS X-Ray:** Provisioned via AWS SAM with active Lambda tracing (`Tracing: Active`).
+
+### AWS Open Source Tools Used
+- **AWS SAM (`template.yaml` & SAM CLI)**
+- **AWS SDK for JavaScript v3** (`@aws-sdk/client-cognito-identity-provider`, `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`)
+- **`aws-jwt-verify`** (defense-in-depth Cognito ID token verification inside Lambda)
+
+### Frontend Libraries
+- React 18, TypeScript, Vite 6, Tailwind CSS v4, React Router v7
+- Framer Motion, `canvas-confetti`, Lucide React
+- Fonts: `Bricolage Grotesque`, `Instrument Serif`, `Plus Jakarta Sans`, `JetBrains Mono`
+
+---
+
+## DynamoDB Single-Table Design
+
+| Entity | `PK` | `SK` | Index Keys | Notes |
+| --- | --- | --- | --- | --- |
+| User Profile | `USER#<userId>` | `PROFILE` | — | `name`, `email`, timestamps (no passwords) |
+| Wishlist | `USER#<userId>` | `WISHLIST` | — | `preferences`, `tags[]`, `items[]` |
+| Event Metadata | `EVENT#<eventId>` | `META` | `GSI1PK = CODE#<joinCode>` | Settings, `status`, `restrictedPairs[]`, `lastProof`, `bigRevealAt` |
+| Participant | `EVENT#<eventId>` | `PART#<userId>` | `GSI2PK = USER#<userId>` | `isParticipating`, optional `withdrawalRequestedAt` / `withdrawalReason` |
+| Assignment | `EVENT#<eventId>` | `ASSIGN#<giverId>` | — | Isolated per giver (`recipientId`, `revealedAt`, `giftStatus`) |
+| Elf Post Note | `EVENT#<eventId>` | `NOTE#<giverId>#<createdAt>#<noteId>` | — | Sender IDs stripped before HTTP response |
 
 ---
 
 ## Project Structure
 
 ```text
-secret-santa-sorted/
+secret-santa/
 ├── src/
-│   ├── components/       # Snowfall, Navbar, Footer, GiftIllustration, RevealCard, Modal, Toast, Badge, ProtectedRoute
-│   ├── context/          # AuthContext (Cognito or explicit Local Dev Mode)
-│   ├── pages/            # Landing, Auth, Dashboard, CreateEvent, JoinEvent, EventDetail, Wishlist, Profile
+│   ├── components/       # Snowfall, Navbar, Footer, RevealCard, ElfPostPanel, BigRevealModal, Modal, Toast, Badge, ProtectedRoute
+│   ├── context/          # AuthContext (Amazon Cognito or Local Dev Mode)
+│   ├── pages/            # Landing, HowItWorks, Auth, Dashboard, CreateEvent, JoinEvent, EventDetail, Wishlist, Profile
 │   ├── services/         # Unified API client + AWS SDK v3 Cognito service
 │   ├── types/            # Shared TypeScript interfaces
 │   ├── utils/            # Date, currency, clipboard, status helpers
 │   ├── App.tsx           # Route layout & providers
 │   ├── main.tsx          # React entrypoint
-│   └── index.css         # Tailwind v4 theme & festive animations
+│   └── index.css         # Nordic Postal Tailwind v4 theme & paper-craft textures
 ├── backend/
 │   ├── src/
 │   │   ├── handler.mjs       # AWS Lambda HTTP API v2 entrypoint
-│   │   ├── routes.mjs        # Shared REST API router & strict authorization/privacy enforcement
-│   │   ├── matching.mjs      # Smart MRV matching engine & partial dropout rematching
-│   │   ├── auth.mjs          # Cognito JWT verifier (aws-jwt-verify) & local dev JWT/scrypt auth
-│   │   ├── store.mjs         # DynamoDB single-table client (AWS SDK v3) + atomic local JSON store
-│   │   ├── http.mjs          # CORS, JSON responses, error handling, input validation
-│   │   ├── local-server.mjs  # Zero-dependency local HTTP server executing routes.mjs
-│   │   └── dev.mjs           # Starts local API + Vite dev server together
+│   │   ├── routes.mjs        # Shared REST router, authz, Elf Post, Big Reveal, withdrawal requests
+│   │   ├── matching.mjs      # MRV backtracking, Hamiltonian cycle, 2-opt affinity, conflict diagnostics, dropout repair
+│   │   ├── store.mjs         # DynamoDB single-table client + atomic local JSON store
+│   │   ├── auth.mjs          # aws-jwt-verify + local dev scrypt/JWT auth (blocked in Lambda)
+│   │   ├── http.mjs          # CORS, headers, error mapping, input validators
+│   │   ├── local-server.mjs  # Zero-dependency local HTTP server
+│   │   └── dev.mjs           # Starts local API + Vite together
 │   ├── tests/
-│   │   ├── matching.test.mjs # Unit tests for matching invariants, restrictions & dropout rematch
-│   │   └── api.test.mjs      # End-to-end API privacy, permission & lifecycle tests
-│   ├── package.json          # Lambda runtime dependencies for SAM packaging
-│   ├── template.yaml         # Complete AWS SAM infrastructure template
+│   │   ├── matching.test.mjs # Matching invariants, ONE_WAY, single-cycle, affinity, diagnostics, dropout repair
+│   │   └── api.test.mjs      # Privacy, permissions, concurrency 409s, Elf Post, Big Reveal, withdrawal requests
+│   ├── package.json          # Lambda runtime dependencies
+│   ├── template.yaml         # AWS SAM infrastructure template
 │   └── samconfig.toml.example
 ├── public/favicon.svg
-├── amplify.yml               # AWS Amplify Hosting build specification
+├── amplify.jsonc             # AWS Amplify Gen 3 config (spa_fallback)
+├── amplify.yml               # Amplify build spec
 ├── .env.example              # Environment variable template (zero secrets)
-├── .gitignore
 ├── package.json
-├── package-lock.json
 ├── tsconfig.json
 └── vite.config.ts
 ```
-
----
-
-## DynamoDB Single-Table Design
-
-`SecretSantaTable` uses on-demand billing (`PAY_PER_REQUEST`), encryption at rest, and point-in-time recovery. **Passwords are never stored in DynamoDB.**
-
-| Entity | `PK` | `SK` | Index Keys | Notes |
-| --- | --- | --- | --- | --- |
-| Users | `USER#<userId>` | `PROFILE` | — | `name`, `email`, timestamps |
-| Wishlists | `USER#<userId>` | `WISHLIST` | — | `preferences`, `items[]` |
-| Events | `EVENT#<eventId>` | `META` | `GSI1PK = CODE#<joinCode>` | Settings, `status`, `restrictedPairs[]` |
-| Event Participants | `EVENT#<eventId>` | `PART#<userId>` | `GSI2PK = USER#<userId>` | Membership & `isParticipating` flag |
-| Matching Assignments & Gift Status | `EVENT#<eventId>` | `ASSIGN#<giverId>` | — | Single-key isolation per giver (`recipientId`, `revealedAt`, `giftStatus`) |
 
 ---
 
@@ -80,126 +133,110 @@ secret-santa-sorted/
 
 **Prerequisites:** Node.js `>= 20` and npm.
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Optional: copy `.env.example` to `.env` (defaults already run in Local Dev Mode).
-3. Start both the local API server (`http://127.0.0.1:4000/api`) and the React frontend (`http://localhost:5173`):
-   ```bash
-   npm run dev
-   ```
-4. Register 3–5 accounts (use different browser profiles or incognito windows) to test event creation, join codes, restricted pairs, matching, sealed reveals, wishlists, gift tracking, and dropout rematching!
+```powershell
+# 1. Install dependencies
+npm install
 
-> Local dev data is saved to `.data/local-db.json` (gitignored). Delete that file anytime to reset local test data.
+# 2. Optional: copy environment template (defaults already run in Local Dev Mode)
+Copy-Item .env.example .env
+
+# 3. Run both local API (http://127.0.0.1:4000/api) and frontend (http://localhost:5173)
+npm run dev
+```
+
+### Try the Built-in Demo Party (Local Dev Mode Only)
+1. Open `http://localhost:5173`, register a quick local account, and click **Try Demo Party**.
+2. Seeds an 8-person **Fjord & Pine Gift Swap 2026** with wishlists, vibe tags, 1 mutual + 1 one-way exclusion, glowing gift lights, a waiting Elf Post question, and unopened wax-sealed envelopes.
+3. Open an Incognito window to test the two-sided experience with any of these local demo accounts *(default password `SnowyDay2026!`, configurable via `LOCAL_DEMO_PASSWORD`)*:
+   - `astrid@nordic-demo.local` *(unopened wax seal!)*
+   - `bjorn@nordic-demo.local`
+   - `freya@nordic-demo.local`
+   - `soren@nordic-demo.local`
+
+> Local dev data is stored in `.data/local-db.json` (gitignored). Delete that file anytime to reset. Demo endpoints and local auth are strictly disabled in AWS Lambda / Cognito mode.
 
 ---
 
 ## Scripts & Verification
 
-```bash
+```powershell
 npm run dev           # Run local API server + Vite dev server
 npm run dev:web       # Run Vite frontend only
 npm run dev:api       # Run local API server only
-npm run build         # TypeScript check + production Vite build into dist/
 npm run typecheck     # TypeScript strict check
-npm test              # Run matching + end-to-end API privacy/permission tests
+npm run build         # TypeScript check + production Vite build into dist/
+npm test              # Run all 17 matching & API tests
+npm run test:matching # Run matching engine unit tests only
+npm run test:api      # Run end-to-end API privacy & workflow tests only
 ```
 
 ---
 
-## Environment Variables
+## AWS Deployment Guide
 
-See `.env.example` for the full list. **Never put AWS access keys or secret keys in any `VITE_*` variable.**
-
-| Variable | Where | Purpose |
-| --- | --- | --- |
-| `VITE_AUTH_MODE` | Frontend / Amplify | `local` (dev only) or `cognito` (production AWS) |
-| `VITE_API_BASE_URL` | Frontend / Amplify | `/api` locally, or SAM `ApiUrl` output in production |
-| `VITE_COGNITO_REGION` | Frontend / Amplify | AWS region (e.g. `us-east-1`) |
-| `VITE_COGNITO_USER_POOL_ID` | Frontend / Amplify | Public Cognito User Pool ID |
-| `VITE_COGNITO_CLIENT_ID` | Frontend / Amplify | Public Cognito App Client ID (no client secret) |
-| `LOCAL_API_PORT` | Local API only | Local HTTP port (default `4000`) |
-| `LOCAL_DB_PATH` | Local API only | Local JSON database path (default `.data/local-db.json`) |
-
----
-
-## Uploading to GitHub
-
-`.gitignore` excludes `node_modules/`, `dist/`, `.aws-sam/`, `.env`, `samconfig.toml`, and `.data/`. Keep `package-lock.json` committed.
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: Secret Santa, Sorted"
-git branch -M main
-git remote add origin https://github.com/<your-username>/<your-repo>.git
-git push -u origin main
-```
-
----
-
-## AWS Deployment Order
-
-### Prerequisites
-- AWS Account with permissions for CloudFormation, Lambda, API Gateway, DynamoDB, Cognito, IAM, and S3.
-- [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) configured (`aws configure`).
-- [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html).
-
-### Step 1 — Deploy Backend with AWS SAM
-```bash
+### 1. Deploy Backend with AWS SAM
+```powershell
+aws login   # or aws configure
 cd backend
 npm install --omit=dev
+sam validate --lint
 sam build
 sam deploy --guided
 ```
-Recommended answers:
-- Stack name: `secret-santa-sorted-prod`
-- Region: e.g. `us-east-1`
-- Parameter `StageName`: `prod`
-- Parameter `AllowedOrigin`: `*` (temporarily — tighten to your Amplify URL in Step 4)
-- Confirm changeset & allow SAM CLI IAM role creation: `Y`
+Copy the stack outputs: `ApiUrl`, `CognitoRegion`, `UserPoolId`, `UserPoolClientId`.
 
-Copy the stack outputs:
-- `ApiUrl`
-- `UserPoolId`
-- `UserPoolClientId`
-- `CognitoRegion`
-
-### Step 2 — Connect GitHub Repo to AWS Amplify Hosting
-1. Open **AWS Amplify** in the AWS Console -> **Create new app** -> **Host web app** -> **GitHub**.
-2. Select your repository and branch (`main`).
-3. Amplify automatically detects `amplify.yml` (`npm ci` -> `npm run build` -> output `dist/`).
-4. Under **Environment variables**, add:
+### 2. Configure AWS Amplify Gen 3
+1. Connect your GitHub repository (`main` branch).
+2. Ensure `amplify.jsonc` includes `"spa_fallback": "/index.html"` for client-side routes:
+   ```jsonc
+   {
+     "name": "secret-santa",
+     "deploy": {
+       "install": "npm ci",
+       "build": "npm run build",
+       "output_directory": "dist"
+     },
+     "spa_fallback": "/index.html"
+   }
+   ```
+3. Add these environment variables in Amplify (no leading/trailing spaces):
    - `VITE_AUTH_MODE` = `cognito`
-   - `VITE_API_BASE_URL` = `<ApiUrl output>`
-   - `VITE_COGNITO_REGION` = `<CognitoRegion output>`
-   - `VITE_COGNITO_USER_POOL_ID` = `<UserPoolId output>`
-   - `VITE_COGNITO_CLIENT_ID` = `<UserPoolClientId output>`
-5. Also add a single-page-app rewrite rule in Amplify (**Rewrites and redirects**):
-   - Source: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json)$)([^.]+$)/>`
-   - Target: `/index.html`
-   - Type: `200 (Rewrite)`
-6. Trigger **Deploy** and copy your Amplify domain (`https://main.<app-id>.amplifyapp.com`).
+   - `VITE_API_BASE_URL` = `<ApiUrl>`
+   - `VITE_COGNITO_REGION` = `<CognitoRegion>`
+   - `VITE_COGNITO_USER_POOL_ID` = `<UserPoolId>`
+   - `VITE_COGNITO_CLIENT_ID` = `<UserPoolClientId>`
+4. Redeploy in Amplify.
 
-### Step 3 — Tighten CORS on the Backend
-Re-run SAM deploy with your exact Amplify URL:
-```bash
+### 3. Tighten CORS & Smoke Test
+```powershell
 cd backend
-sam deploy --parameter-overrides StageName=prod AllowedOrigin=https://main.<app-id>.amplifyapp.com
+sam deploy --parameter-overrides StageName=prod AllowedOrigin=https://<your-amplify-domain>.amplify.app
+```
+Verify `GET <ApiUrl>/health` returns:
+```json
+{ "ok": true, "service": "secret-santa-sorted", "authMode": "cognito", "dataStore": "dynamodb" }
 ```
 
-### Step 4 — Smoke Test Production
-1. Verify `GET <ApiUrl>/health` returns `{ "ok": true, "authMode": "cognito", "dataStore": "dynamodb" }`.
-2. Register a user on the Amplify URL, confirm the Cognito verification email, sign in, create an event, and verify matching & private reveal!
+### Safe Update & Rollback Order
+- **Updating both backend & frontend:** run `cd backend && sam build && sam deploy` **first**, then push frontend changes to GitHub (Amplify auto-deploys).
+- **Rolling back:** revert the commit in GitHub Desktop (rolls back Amplify) **and** re-run `cd backend && sam build && sam deploy` (rolls back Lambda). DynamoDB data and Cognito users remain untouched.
 
 ---
 
 ## Security Highlights
+- **Zero Passwords in DynamoDB:** All authentication, hashing, and recovery are handled by Amazon Cognito.
+- **Defense-in-Depth Auth:** API Gateway validates JWTs at the edge, and Lambda re-verifies tokens cryptographically with `aws-jwt-verify`.
+- **Server-Side Privacy:** Event payloads never return pairings or per-user gift statuses; recipients are withheld until explicit reveal; Elf Post strips sender identities; withdrawal requests are visible only to the requester and host.
+- **Safe URLs & Inputs:** Wishlist links permit only `http://` and `https://` with `rel="noopener noreferrer"`; all fields are validated server-side.
+- **Production Safety Guards:** `AUTH_MODE=local`, `DATA_STORE=local`, and `/api/demo/*` are blocked inside AWS Lambda / Cognito mode.
 
-- **Zero Passwords in DynamoDB:** Amazon Cognito handles password hashing, verification, and recovery.
-- **Defense-in-Depth Auth:** API Gateway HTTP API verifies Cognito JWTs at the edge, and Lambda re-verifies signature, issuer, audience, `tokenUse`, and expiration via `aws-jwt-verify`.
-- **No Full-Assignment Leaks:** `GET /api/events/:id` never returns assignments, recipient IDs, or per-user gift statuses — only aggregate event progress.
-- **Least-Privilege IAM:** Lambda has CRUD/query permissions scoped strictly to `SecretSantaTable` and its GSIs.
-- **Safe URLs & Input Validation:** Wishlist links allow only `http://` and `https://` protocols; all strings, numbers, dates, and enums are validated server-side.
-- **Production Safety Guard:** `AUTH_MODE=local` and `DATA_STORE=local` throw an error if `AWS_LAMBDA_FUNCTION_NAME` is present.
+---
+
+## Team Contributions
+
+| Team Member | Role |
+| --- | --- |
+| **prathysha-x** | Authentication, Profiles & Full-Stack Integration |
+| **swathika2008** | Wishlists, Dropout Handling & Anonymous Elf Post Messaging |
+| **harshini277** | Matching Algorithm, Assignment Reveals & UI Revamping |
+| **keerthivarsha15607-commits** | Event Management |
