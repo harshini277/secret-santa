@@ -278,7 +278,19 @@ export const api = {
       body: { thread, text },
     }),
 
-  // Dropout preview & participant removal (organizer only)
+  // Dropout preview, withdrawal request & participant removal
+  requestWithdrawal: (
+    eventId: string,
+    payload: { active: boolean; reason?: string; userId?: string },
+  ) =>
+    request<{
+      ok: boolean;
+      userId: string;
+      withdrawalRequestedAt: string | null;
+      withdrawalReason: string;
+    }>('POST', `/events/${encodeURIComponent(eventId)}/withdrawal-request`, {
+      body: payload,
+    }),
   previewDropout: (eventId: string, userId: string) =>
     request<DropoutPreview>(
       'POST',

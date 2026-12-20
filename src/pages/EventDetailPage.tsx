@@ -91,6 +91,12 @@ export function EventDetailPage() {
   const [loadingPreviewFor, setLoadingPreviewFor] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
 
+  // Participant self-service withdrawal request modal
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
+  const [dismissingFor, setDismissingFor] = useState<string | null>(null);
+
   const loadAll = useCallback(async () => {
     if (!eventId) return;
     setError('');
@@ -290,6 +296,38 @@ export function EventDetailPage() {
       setDetail(evRes);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update gift status.');
+    }
+  };
+
+  const handleSubmitWithdrawalRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!eventId) return;
+    setSubmittingWithdraw(true);
+    try {
+      await api.requestWithdrawal(eventId, { active: true, reason: withdrawReason });
+      toast.success('Request sent to the organizer.');
+      setWithdrawOpen(false);
+      setWithdrawReason('');
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send withdrawal request.');
+    } finally {
+      setSubmittingWithdraw(false);
+    }
+  };
+
+  const handleCancelOrDismissWithdrawal = async (targetUserId?: string) => {
+    if (!eventId) return;
+    const isDismiss = Boolean(targetUserId && targetUserId !== user?.userId);
+    setDismissingFor(targetUserId || user?.userId || null);
+    try {
+      await api.requestWithdrawal(eventId, { active: false, userId: targetUserId });
+      toast.success(isDismiss ? 'Withdrawal request dismissed.' : 'Withdrawal request cancelled.');
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update request.');
+    } finally {
+      setDismissingFor(null);
     }
   };
 
@@ -777,6 +815,11 @@ export function EventDetailPage() {
                                 Host
                               </span>
                             )}
+                            {p.withdrawalRequestedAt && (role.isCreator || isSelf) && (
+                              <span className="rounded-full border border-[#C8B48E] bg-[#F5E6BC]/70 px-2 py-0.5 text-[10px] font-bold text-[#5A420D]">
+                                Requested to leave
+                              </span>
+                            )}
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#5F5456]">
                             {p.email && <span className="truncate">{p.email}</span>}
@@ -788,24 +831,63 @@ export function EventDetailPage() {
                               {p.hasWishlist ? 'Wishlist ready' : 'No wishlist yet'}
                             </span>
                           </div>
+                          {p.withdrawalRequestedAt && p.withdrawalReason && (role.isCreator || isSelf) && (
+                            <p className="mt-1 rounded-lg bg-[#F5E6BC]/40 px-2 py-1 text-[11px] text-[#5A420D]">
+                              Note: &ldquo;{p.withdrawalReason}&rdquo;
+                            </p>
+                          )}
                         </div>
                       </div>
 
                       {role.isCreator && !isClosed && (
-                        <button
-                          type="button"
-                          disabled={loadingPreviewFor === p.userId}
-                          onClick={() => handlePreviewDropout(p.userId)}
-                          title="Remove participant"
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E8E1D7] px-2.5 py-1.5 text-[11px] font-semibold text-[#5F5456] transition hover:border-[#B91C2C]/40 hover:bg-[#B91C2C]/6 hover:text-[#B91C2C] disabled:opacity-60"
-                        >
-                          {loadingPreviewFor === p.userId ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <UserMinus className="h-3.5 w-3.5" />
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {p.withdrawalRequestedAt && (
+                            <button
+                              type="button"
+                              disabled={dismissingFor === p.userId}
+                              onClick={() => handleCancelOrDismissWithdrawal(p.userId)}
+                              className="rounded-full border border-[#C8B48E] bg-[#F5E6BC]/40 px-2.5 py-1.5 text-[11px] font-semibold text-[#5A420D] transition hover:bg-[#F5E6BC]/75 disabled:opacity-60"
+                            >
+                              {dismissingFor === p.userId ? '...' : 'Dismiss'}
+                            </button>
                           )}
-                          Remove
-                        </button>
+                          <button
+                            type="button"
+                            disabled={loadingPreviewFor === p.userId}
+                            onClick={() => handlePreviewDropout(p.userId)}
+                            title="Remove participant"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E8E1D7] px-2.5 py-1.5 text-[11px] font-semibold text-[#5F5456] transition hover:border-[#B91C2C]/40 hover:bg-[#B91C2C]/6 hover:text-[#B91C2C] disabled:opacity-60"
+                          >
+                            {loadingPreviewFor === p.userId ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UserMinus className="h-3.5 w-3.5" />
+                            )}
+                            Remove
+                          </button>
+                        </div>
+                      )}
+
+                      {!role.isCreator && isSelf && role.isParticipant && !isClosed && (
+                        p.withdrawalRequestedAt ? (
+                          <button
+                            type="button"
+                            disabled={dismissingFor === p.userId}
+                            onClick={() => handleCancelOrDismissWithdrawal()}
+                            className="shrink-0 rounded-full border border-[#C8B48E] bg-[#F5E6BC]/50 px-3 py-1.5 text-[11px] font-semibold text-[#5A420D] transition hover:bg-[#F5E6BC] disabled:opacity-60"
+                          >
+                            {dismissingFor === p.userId ? '...' : 'Cancel Request'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setWithdrawOpen(true)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E8E1D7] px-2.5 py-1.5 text-[11px] font-semibold text-[#5F5456] transition hover:border-[#B1202F]/40 hover:bg-[#B1202F]/6 hover:text-[#B1202F]"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" />
+                            Request to Leave
+                          </button>
+                        )
                       )}
                     </li>
                   );
@@ -1205,6 +1287,52 @@ export function EventDetailPage() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* Participant Request to Leave Modal */}
+      <Modal
+        open={withdrawOpen}
+        onClose={() => setWithdrawOpen(false)}
+        title="Request to Leave This Exchange?"
+        subtitle="We’ll let the organizer know so they can safely update the draw."
+      >
+        <form onSubmit={handleSubmitWithdrawalRequest} className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#50605B]">
+            Nothing changes right away — the organizer will approve and remove you cleanly (keeping
+            everyone else’s gifts undisturbed whenever possible). You can cancel this request anytime
+            before they confirm.
+          </p>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#0F2E28]">
+              Optional note for the organizer
+            </label>
+            <textarea
+              rows={2}
+              maxLength={200}
+              value={withdrawReason}
+              onChange={(e) => setWithdrawReason(e.target.value)}
+              placeholder="e.g., Traveling that week and won't be able to make it"
+              className="w-full rounded-xl border border-[#0F2E28]/20 bg-[#F5EFE2]/60 px-3.5 py-2.5 text-sm focus:border-[#B1202F] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={() => setWithdrawOpen(false)}
+              className="rounded-full border border-[#0F2E28]/20 px-5 py-2 text-sm font-semibold text-[#50605B]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submittingWithdraw}
+              className="inline-flex items-center gap-2 rounded-full bg-[#B1202F] px-6 py-2 text-sm font-bold text-white shadow-[2px_3px_0_#0F2E28] disabled:opacity-70"
+            >
+              {submittingWithdraw && <Loader2 className="h-4 w-4 animate-spin" />}
+              Send Request
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* Big Reveal Chain Graph Ceremony Modal */}

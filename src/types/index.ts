@@ -103,6 +103,8 @@ export interface EventParticipant {
   isOrganizer: boolean;
   joinedAt: string;
   hasWishlist: boolean;
+  withdrawalRequestedAt?: string | null;
+  withdrawalReason?: string;
 }
 
 export interface RestrictedPair {

@@ -979,11 +979,18 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
 
       const publicParticipants = participants.map((p) => {
         const u = userMap.get(p.userId);
+        const canSeePrivateMeta = isCreator || p.userId === currentUser.userId;
         return {
           userId: p.userId,
           name: u?.name || 'Participant',
-          // Show email only to the organizer or to the user themselves.
-          ...(isCreator || p.userId === currentUser.userId ? { email: u?.email || '' } : {}),
+          // Show email & withdrawal request only to the organizer or to the user themselves.
+          ...(canSeePrivateMeta ? { email: u?.email || '' } : {}),
+          ...(canSeePrivateMeta && p.withdrawalRequestedAt
+            ? {
+                withdrawalRequestedAt: p.withdrawalRequestedAt,
+                withdrawalReason: p.withdrawalReason || '',
+              }
+            : {}),
           isOrganizer: p.userId === event.creatorId,
           joinedAt: p.joinedAt,
           hasWishlist: Boolean(hasWishlistMap[p.userId]),
@@ -1709,6 +1716,56 @@ export async function handleApiRequest(request, { store, localJwtSecret, allowed
       };
       await store.putAssignment(eventId, updated);
       return jsonResponse(200, { giftStatus: updated.giftStatus, updatedAt: updated.updatedAt }, allowedOrigin);
+    }
+
+    // POST /api/events/:eventId/withdrawal-request (Participant requests/cancels; organizer may dismiss)
+    if (method === 'POST' && subPath === '/withdrawal-request') {
+      const { event, isCreator } = await requireEventAndAccess(
+        store,
+        eventId,
+        currentUser.userId,
+      );
+      if (event.status === 'CLOSED') {
+        throw new HttpError(409, 'This event is closed and no longer accepts withdrawal requests.', 'EVENT_CLOSED');
+      }
+      const body = parseJsonBody(request.body);
+      const active = body.active !== false;
+      const requestedTarget = body.userId
+        ? cleanString(body.userId, { field: 'Participant ID', required: true, max: 120 })
+        : currentUser.userId;
+
+      if (requestedTarget !== currentUser.userId) {
+        if (!isCreator || active) {
+          throw new HttpError(403, 'You can only manage your own withdrawal request.', 'FORBIDDEN');
+        }
+      }
+
+      const targetParticipant = await store.getParticipant(eventId, requestedTarget);
+      if (!targetParticipant) {
+        throw new HttpError(404, 'Participant not found in this event.', 'PARTICIPANT_NOT_FOUND');
+      }
+
+      const reason = active
+        ? cleanString(body.reason, { field: 'Reason', max: 200, required: false })
+        : '';
+
+      const updatedParticipant = {
+        ...targetParticipant,
+        withdrawalRequestedAt: active ? new Date().toISOString() : null,
+        withdrawalReason: active ? reason : '',
+      };
+      await store.putParticipant(eventId, updatedParticipant);
+
+      return jsonResponse(
+        200,
+        {
+          ok: true,
+          userId: requestedTarget,
+          withdrawalRequestedAt: updatedParticipant.withdrawalRequestedAt,
+          withdrawalReason: updatedParticipant.withdrawalReason,
+        },
+        allowedOrigin,
+      );
     }
 
     // --- Participant Dropout Preview & Removal (Organizer only) ---

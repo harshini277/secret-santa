@@ -327,3 +327,60 @@ test('anonymous Elf Post Q&A keeps identities hidden and Big Reveal unlocks afte
   assert.equal(ceremony.data.chain.length, 8);
   assert.ok(ceremony.data.superlatives.length >= 1);
 });
+
+test('participant withdrawal request is private to organizer and requester', async () => {
+  const { call, register } = createTestClient();
+  const alice = await register('Alice Host', 'wr_alice@example.com');
+  const bob = await register('Bob Member', 'wr_bob@example.com');
+  const carol = await register('Carol Member', 'wr_carol@example.com');
+
+  const createRes = await call('POST', '/api/events', {
+    token: alice.token,
+    body: {
+      name: 'Holiday Swap',
+      description: '',
+      budget: 25,
+      currency: 'USD',
+      exchangeDate: '2026-12-25',
+      creatorParticipating: true,
+    },
+  });
+  const { eventId, joinCode } = createRes.data.event;
+  await call('POST', '/api/events/join', { token: bob.token, body: { joinCode } });
+  await call('POST', '/api/events/join', { token: carol.token, body: { joinCode } });
+
+  // Bob requests to leave with a note
+  const reqRes = await call('POST', `/api/events/${eventId}/withdrawal-request`, {
+    token: bob.token,
+    body: { active: true, reason: 'Out of town on Dec 25' },
+  });
+  assert.equal(reqRes.status, 200);
+  assert.ok(reqRes.data.withdrawalRequestedAt);
+
+  // Organizer sees request & note
+  const hostView = await call('GET', `/api/events/${eventId}`, { token: alice.token });
+  const bobAsHostSees = hostView.data.participants.find((p) => p.userId === bob.user.userId);
+  assert.ok(bobAsHostSees.withdrawalRequestedAt);
+  assert.equal(bobAsHostSees.withdrawalReason, 'Out of town on Dec 25');
+
+  // Another participant (Carol) does NOT see Bob's request/note
+  const carolView = await call('GET', `/api/events/${eventId}`, { token: carol.token });
+  const bobAsCarolSees = carolView.data.participants.find((p) => p.userId === bob.user.userId);
+  assert.equal(bobAsCarolSees.withdrawalRequestedAt, undefined);
+  assert.equal(bobAsCarolSees.withdrawalReason, undefined);
+
+  // Carol cannot dismiss Bob's request
+  const badDismiss = await call('POST', `/api/events/${eventId}/withdrawal-request`, {
+    token: carol.token,
+    body: { active: false, userId: bob.user.userId },
+  });
+  assert.equal(badDismiss.status, 403);
+
+  // Organizer can dismiss Bob's request
+  const dismissRes = await call('POST', `/api/events/${eventId}/withdrawal-request`, {
+    token: alice.token,
+    body: { active: false, userId: bob.user.userId },
+  });
+  assert.equal(dismissRes.status, 200);
+  assert.equal(dismissRes.data.withdrawalRequestedAt, null);
+});
